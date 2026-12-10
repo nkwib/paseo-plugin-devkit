@@ -163,9 +163,10 @@ describe("a guarded read of a missing method", () => {
 });
 
 describe("which version ppd check applies", () => {
-  const plugin = (range: string, body: string) => {
+  const plugin = (range: string | Record<string, string>, body: string) => {
     const dir = scratch("ppd-contract-");
-    writeFileSync(join(dir, "paseo-plugin.json"), JSON.stringify({ id: "contract", requirements: { paseo: range } }));
+    const requirements = typeof range === "string" ? { paseo: range } : range;
+    writeFileSync(join(dir, "paseo-plugin.json"), JSON.stringify({ id: "contract", requirements }));
     writeFileSync(join(dir, "index.client.ts"), `export default function contribute(client: any) {\n  ${body};\n  return () => {};\n}\n`);
     return dir;
   };
@@ -203,11 +204,34 @@ describe("which version ppd check applies", () => {
 
   it("evaluates the oldest admitted app only when a rule changed between it and the checked version", () => {
     const host = sourceHost("0.20.3", "");
-    expect(clientContract(host, plugin(">=0.20.0", "")).oldest).toEqual({ version: "0.20.0", range: ">=0.20.0" });
+    expect(clientContract(host, plugin(">=0.20.0", "")).oldest).toEqual({ version: "0.20.0", key: "paseo", range: ">=0.20.0" });
     expect(clientContract(host, plugin(">=0.20.3", "")).oldest).toBeNull();
     expect(clientContract(sourceHost("0.17.6", ""), plugin(">=0.17.0", "")).oldest).toBeNull();
-    expect(clientContract(sourceHost("0.16.0", ""), plugin(">=0.16.0-beta.2", "")).oldest).toEqual({ version: "0.16.0-beta.2", range: ">=0.16.0-beta.2" });
-    expect(clientContract(sourceHost("0.13.0", ""), plugin(">=0.12.0", "")).oldest).toEqual({ version: "0.12.0", range: ">=0.12.0" });
+    expect(clientContract(sourceHost("0.16.0", ""), plugin(">=0.16.0-beta.2", "")).oldest).toEqual({ version: "0.16.0-beta.2", key: "paseo", range: ">=0.16.0-beta.2" });
+    expect(clientContract(sourceHost("0.13.0", ""), plugin(">=0.12.0", "")).oldest).toEqual({ version: "0.12.0", key: "paseo", range: ">=0.12.0" });
+  });
+
+  it("checks against requirements.app, which the app reads instead of requirements.paseo from 0.19.0", async () => {
+    const footer = 'client.addChatFooterItem({ id: "footer", Component: function () {} })';
+    const contract = (requirements: Record<string, string>, host: ReturnType<typeof sourceHost> | null = null) => clientContract(host, plugin(requirements, ""));
+    expect(contract({ paseo: ">=0.13.0", app: ">=0.20.0" }).version).toBe("0.20.0");
+    // Older daemons refuse the key, so no app below 0.19.0 loads the plugin whatever the range says.
+    expect(contract({ paseo: ">=0.13.0", app: ">=0.15.0" }).version).toBe("0.19.0");
+    expect(contract({ paseo: ">=0.13.0", app: ">=0.10.0 <0.12.0 || >=0.20.1" }).version).toBe("0.20.1");
+    expect(contract({ paseo: ">=0.13.0", app: "nonsense" }).version).toBe("0.13.0");
+    expect(contract({ paseo: ">=0.13.0", app: ">=0.20.0" }, sourceHost("0.20.3", "")).oldest).toEqual({ version: "0.20.0", key: "app", range: ">=0.20.0" });
+
+    const clientEval = (await runChecks(plugin({ paseo: ">=0.13.0", app: ">=0.20.0" }, footer), { paseoSource: null, paseoApp: null })).find((r) => r.id === "client-eval");
+    expect(clientEval).toMatchObject({ status: "fail", details: [expect.stringContaining("Paseo 0.20.0 has no client.addChatFooterItem"), expect.stringContaining("(checked as Paseo 0.20.0, ")] });
+    const older = (await checkClient(plugin({ paseo: ">=0.13.0", app: ">=0.20.0" }, footer), { paseoSource: source("0.20.3", "") }))?.notes ?? [];
+    expect(older[0]).toMatch(/^Paseo 0\.20\.0, which requirements\.app ">=0\.20\.0" admits, would reject this client .* Raise requirements\.app or use only what that release accepts: /);
+  });
+
+  it("names requirements.app when it excludes the installed app", async () => {
+    const outside = await checkClient(plugin({ paseo: ">=0.13.0", app: ">=0.20.3" }, ""), { paseoSource: source("0.20.0", "") });
+    expect(outside?.notes[0]).toBe("the installed Paseo 0.20.0 is outside requirements.app, so it would not load this plugin; checked with Paseo 0.20.3 rules instead");
+    const older = await checkClient(plugin({ paseo: ">=0.13.0", app: ">=0.10.0" }, ""), { paseoSource: source("0.18.0", "") });
+    expect(older?.notes[0]).toBe("the installed Paseo 0.18.0 predates requirements.app (Paseo 0.19.0), so it would not load this plugin; checked with Paseo 0.19.0 rules instead");
   });
 
   it("checks against the range's lower bound when the range excludes the installed app", async () => {
