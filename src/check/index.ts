@@ -176,6 +176,7 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
   );
 
   const host = findPaseoHost(options);
+  const contract = clientContract(host, dir);
   let clientBundle: string | null = null;
   let serverBundle: string | null = null;
   let realHandlers: string[] | null = null;
@@ -208,9 +209,9 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
   }
   if (!host || (!clientBundle && !serverBundle)) {
     try {
-      if (entries.client) clientBundle = (await compileApprox(entries.client, "client")).bundle;
-      if (entries.server) serverBundle = (await compileApprox(entries.server, "server")).bundle;
-      add("approx-compile", "pass", "approximation: esbuild with Paseo 0.11's build options compiled both entries");
+      if (entries.client) clientBundle = (await compileApprox(entries.client, "client", contract.version)).bundle;
+      if (entries.server) serverBundle = (await compileApprox(entries.server, "server", contract.version)).bundle;
+      add("approx-compile", "pass", `approximation: esbuild with Paseo ${contract.version}'s build options compiled both entries`);
     } catch (error) {
       const locations = error instanceof CompileError ? error.locations : [(error as Error).message];
       add("approx-compile", "fail", `esbuild compile failed: ${locations[0]}`, locations.slice(1, 20));
@@ -228,7 +229,6 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
   }
 
   const lucide = hostIconNames(host, dir);
-  const contract = clientContract(host, dir);
   const evalTimeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
   const [serverOutcome, clientOutcome, older] = await Promise.all([
     serverBundle && !realEvalError && !realHandlers ? evaluateIsolated("server", serverBundle, dir, { timeoutMs: evalTimeoutMs }) : null,
@@ -414,14 +414,14 @@ export async function checkClient(pluginDir: string, options: CheckOptions = {})
   const host = findPaseoHost(options);
   const lucide = hostIconNames(host, dir);
   const iconProblem = iconListProblem(host, lucide);
+  const contract = clientContract(host, dir);
   let bundle: string;
   try {
-    bundle = await compileLikePaseo(entry, "client");
+    bundle = await compileLikePaseo(entry, "client", contract.version);
   } catch (error) {
     return { errors: [`client compile failed: ${(error as Error).message}`], notes: [], iconSource: null };
   }
   const timeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
-  const contract = clientContract(host, dir);
   const [outcome, older] = await Promise.all([
     evaluateIsolated("client", bundle, dir, { timeoutMs, icons: lucide?.names ?? null, paseoVersion: contract.version }),
     olderAppRejection(bundle, dir, contract, lucide?.names ?? null, timeoutMs),
