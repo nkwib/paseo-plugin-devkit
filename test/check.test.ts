@@ -201,6 +201,20 @@ describe("manifest rules (vendored from Paseo's manifest.ts)", () => {
     ]);
     expect(manifestFindings({ id: "hello" }).errors[0]).toMatch(/missing requirements.paseo/);
   });
+
+  it("accepts requirements.app (0.19.0) and listing translations (0.20.0)", () => {
+    const manifest = { id: "hello", requirements: { paseo: ">=0.19.0", app: ">=0.20.0" }, translations: { "zh-CN": { name: "示例" } } };
+    expect(manifestFindings(manifest)).toEqual({ errors: [], warnings: [] });
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.19.0", app: "0.20+" } }).errors).toEqual([
+      'invalid requirements.app "0.20+": use an npm semver range such as ">=0.11.2"',
+    ]);
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.11.2", app: ">=0.20.0" } }).warnings).toEqual([
+      'requirements.app needs Paseo 0.19.0 or later: older daemons reject the manifest (requirements is strict), and requirements.paseo ">=0.11.2" admits them',
+    ]);
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.11.2", apps: ">=1" } }).errors).toEqual([
+      'unknown requirement "apps": requirements is strict and accepts only "paseo" and "app"',
+    ]);
+  });
 });
 
 describe("RPC budget", () => {
