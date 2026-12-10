@@ -68,25 +68,27 @@ function forgetDaemon(name: string): void {
 }
 
 /**
- * `daemon.tools` replaced `daemon.mcp` in 0.19.0 (95cc11ab7, #11189), and `daemon` is a strict object, so older
- * daemons refuse `tools` and the legacy `mcp` shim goes after 2027-06-01 (COMPAT(legacyToolsConfig)):
- * packages/server/src/server/persisted-config.ts at v0.11.4, v0.12.0, v0.15.4, v0.18.2 and v0.20.3.
+ * Agent tools go off with `daemon.mcp.enabled: false`, which also makes the Agent MCP route (`/mcp/agents`) answer
+ * 404. Its 0.19.0 replacement, `daemon.tools.enabled`, forces the route on whenever it is set, and on a daemon without
+ * a password the route serves the top-level tool catalog (`create_agent`, `send_terminal_keys`, ...) to any caller.
+ * `mcp` is in the strict `daemon` object from v0.11.4 through v0.20.3, as COMPAT(legacyToolsConfig) from v0.18.2
+ * ("remove after 2027-06-01"): packages/server/src/server/persisted-config.ts, config.ts `resolveStaticLoadConfigSettings`,
+ * bootstrap.ts `runAgentMcpRequest`.
  */
-export const DAEMON_TOOLS_SINCE = "0.19.0";
+const AGENT_TOOLS_OFF = { mcp: { enabled: false } };
 /**
  * `daemon.usage` stops the daemon reading the user's provider accounts for the usage meters the app shows, which would
  * otherwise land in `ppd web` screenshots. Absent at v0.14.0, present from v0.15.0-beta.1 (persisted-config.ts).
  */
 export const DAEMON_USAGE_SINCE = "0.15.0";
 
-/** The config.json written into a dev home. Relay, agent tools and usage stay off; speech is off so no models download. */
+/** The config.json written into a dev home. Relay, agent tools, the Agent MCP route and usage stay off; speech is off so no models download. */
 export function buildDaemonConfig(listen: string, webDist: string | null, version: string | null = null): object {
   const parsed = version ? coerce(version) : null;
-  const tools = parsed === null || gte(parsed, DAEMON_TOOLS_SINCE) ? { tools: { enabled: false } } : { mcp: { enabled: false } };
   const usage = parsed === null || gte(parsed, DAEMON_USAGE_SINCE) ? { usage: { enabled: false } } : {};
   return {
     version: 1,
-    daemon: { listen, relay: { enabled: false }, ...tools, ...usage },
+    daemon: { listen, relay: { enabled: false }, ...AGENT_TOOLS_OFF, ...usage },
     features: {
       dictation: { enabled: false },
       voiceMode: { enabled: false },
