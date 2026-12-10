@@ -7,7 +7,7 @@
 
 <PageMeta
   title="Timeline renderer"
-  description="A Paseo plugin that summarizes every agent turn into a timeline card: an agent.turn_ended hook, timeline.append, a timeline renderer and a screen, tested with the fake agent."
+  description="A Paseo plugin that summarizes every agent turn into a timeline card: an agent.turn.after hook, timeline.append, a timeline renderer and a screen, tested with the fake agent."
 />
 
 # Timeline renderer
@@ -26,7 +26,7 @@ npm run check && npm test
 
 ```text
 ...
-PASS  client-eval      contributions: addTimelineRenderer, addScreen
+PASS  client-eval      contributions: addTimelineRenderer, addScreen (checked as Paseo 0.20.3, rules read from 0.20.3)
 ...
 13 passed, 0 warnings, 0 failed, 0 skipped
 
@@ -43,8 +43,9 @@ it renders, so the schema lives in `shared/`. The RPC lets the screen list every
 
 <h2 id="server">The hook</h2>
 
-`agent.turn_ended` carries the whole conversation, so the summary starts after the last user message. Files come
-from the `detail.filePath` of write and edit tool calls; a file a shell command writes is not attributed by the host.
+`agent.turn.after` carries no history, so the hook reads the tail of the agent's timeline with `timeline.refetch` and
+the summary starts after the last user message. Files come from the `detail.filePath` of write and edit tool calls; a
+file a shell command writes is not attributed by the host.
 
 <SourceFile path="templates/agent-hook/server/summarize.ts" />
 

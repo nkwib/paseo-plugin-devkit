@@ -5,10 +5,12 @@ import { parseArgs } from "node:util";
 import minVersion from "semver/ranges/min-version.js";
 import validRange from "semver/ranges/valid.js";
 import coerce from "semver/functions/coerce.js";
+import compareVersions from "semver/functions/compare.js";
 import satisfies from "semver/functions/satisfies.js";
+import toComparators from "semver/ranges/to-comparators.js";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, formatKb, sizeReport } from "./bundle.ts";
 import { compileApprox, CompileError, compileLikePaseo, compileWithHost, describeHost, findEntries, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion, PASEO_COMPILER, type PaseoHost, PASEO_SOURCE_MISSING } from "./compile.ts";
-import { hasContract013, rulesProvenance } from "./client-rules.ts";
+import { atLeast, contractChanges, rulesProvenance } from "./client-rules.ts";
 import { VERIFIED_PASEO } from "../compat.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "./hermes.ts";
 import { boundaryFindings, dependencyFindings, externalPackages, pluginFiles, typesNodeFinding } from "./imports.ts";
@@ -50,37 +52,67 @@ interface Manifest {
   [key: string]: unknown;
 }
 
-interface ClientContract {
+/** The requirements range an app version checks the plugin against, and its key in the manifest. */
+interface AppRange {
+  key: "paseo" | "app";
+  range: string;
+}
+
+export interface ClientContract {
   /** The app version whose registration rules the client is checked against. */
   version: string;
-  /** The oldest app requirements.paseo admits, when its contract differs from `version`'s. */
-  oldest: { version: string; range: string } | null;
-  /** The host's version when requirements.paseo excludes it: that app would not load the plugin at all. */
-  excludedHost: string | null;
+  /** The oldest app the requirements admit, when its contract differs from `version`'s. */
+  oldest: ({ version: string } & AppRange) | null;
+  /** The host when the requirements exclude it: that app would not load the plugin at all. */
+  excludedHost: ({ version: string } & AppRange) | null;
+}
+
+// From 0.19.0 the app checks requirements.app instead of requirements.paseo when it is set (packages/protocol/src/
+// plugin-requirements.ts assertPluginCompatibility, #11494). Older daemons parse requirements strictly
+// (packages/server/src/server/plugins/manifest.ts), so no older Paseo loads a plugin that sets it.
+const APP_REQUIREMENT_0_19 = "0.19.0";
+
+/** The range the app checks, read raw from the manifest, and the app versions it admits as `||` alternatives. */
+function appRequirement(dir: string): (AppRange & { alternatives: string[] }) | null {
+  let raw: Record<string, unknown> | undefined;
+  try {
+    raw = JSON.parse(readFileSync(resolve(dir, "paseo-plugin.json"), "utf8"))?.requirements;
+  } catch {}
+  // An invalid range fails the manifest check; here it only stops picking a version.
+  const valid = (value: unknown) => (typeof value === "string" && value.trim() !== "" && validRange(value) !== null ? value : undefined);
+  const app = valid(raw?.app);
+  const paseo = valid(raw?.paseo);
+  if (app === undefined && paseo === undefined) return null;
+  const [key, range, floor] = app !== undefined ? (["app", app, [`>=${APP_REQUIREMENT_0_19}`]] as const) : (["paseo", paseo!, []] as const);
+  return { key, range, alternatives: toComparators(range).map((set) => [...set, ...floor].join(" ").trim()) };
 }
 
 /**
- * The host's version; without a host, the oldest app requirements.paseo admits; else the verified release. Apps below
+ * The host's version; without a host, the oldest app the requirements admit; else the verified release. Apps below
  * the range skip the plugin, so only the range's lower bound can reach older rules than the host's.
  */
-function clientContract(host: PaseoHost | null, dir: string): ClientContract {
-  let range: unknown;
-  try {
-    range = JSON.parse(readFileSync(resolve(dir, "paseo-plugin.json"), "utf8"))?.requirements?.paseo;
-  } catch {}
-  const lowest = typeof range === "string" && validRange(range) !== null ? minVersion(range)?.version : undefined;
+export function clientContract(host: PaseoHost | null, dir: string): ClientContract {
+  const requirement = appRequirement(dir);
+  // Per alternative: minVersion gives up on a whole range when one alternative admits nothing.
+  const lowestVersion = requirement?.alternatives
+    .map((alternative) => minVersion(alternative)?.version)
+    .filter((version) => version !== undefined)
+    .sort(compareVersions)[0];
+  const lowest = requirement && lowestVersion ? { version: lowestVersion, key: requirement.key, range: requirement.range } : null;
   const hostVersion = paseoHostVersion(host);
   // An app the range excludes skips the plugin, so its rules do not apply; the range's own lower bound does.
   // Like Paseo's assertPluginCompatibility: a prerelease is admitted when it or its stable core satisfies the range.
-  const admitted = (version: string) => satisfies(version, range as string, { loose: true }) || satisfies(coerce(version)?.version ?? version, range as string);
-  const excluded = hostVersion !== undefined && lowest !== undefined && !admitted(hostVersion);
-  const version = (excluded ? lowest : hostVersion) ?? lowest ?? VERIFIED_PASEO;
-  const older = lowest !== undefined && hasContract013(version) && !hasContract013(lowest);
-  return { version, oldest: older ? { version: lowest, range: range as string } : null, excludedHost: excluded ? hostVersion : null };
+  const admitted = (version: string, range: string) => satisfies(version, range, { loose: true }) || satisfies(coerce(version)?.version ?? version, range);
+  const excluded = hostVersion !== undefined && requirement !== null && lowest !== null && !requirement.alternatives.some((range) => admitted(hostVersion, range));
+  const version = (excluded ? lowest.version : hostVersion) ?? lowest?.version ?? VERIFIED_PASEO;
+  const older = lowest !== null && contractChanges(lowest.version, version);
+  return { version, oldest: older ? lowest : null, excludedHost: excluded ? { version: hostVersion, key: lowest.key, range: lowest.range } : null };
 }
 
 function excludedHostNote(contract: ClientContract): string {
-  return `the installed Paseo ${contract.excludedHost} is outside requirements.paseo, so it would not load this plugin; checked with Paseo ${contract.version} rules instead`;
+  const { version, key } = contract.excludedHost!;
+  const reason = key === "app" && !atLeast(version, APP_REQUIREMENT_0_19) ? `predates requirements.app (Paseo ${APP_REQUIREMENT_0_19})` : `is outside requirements.${key}`;
+  return `the installed Paseo ${version} ${reason}, so it would not load this plugin; checked with Paseo ${contract.version} rules instead`;
 }
 
 /** Registration errors the oldest admitted app would raise that the checked host does not, or null. */
@@ -90,7 +122,7 @@ async function olderAppRejection(bundle: string, dir: string, contract: ClientCo
   const result = outcome.ok && !("error" in outcome.result) && outcome.result.target === "client" ? outcome.result : null;
   if (!result?.contractErrors.length) return null;
   return {
-    message: `Paseo ${contract.oldest.version}, which requirements.paseo "${contract.oldest.range}" admits, would reject this client and show none of its UI. Raise requirements.paseo or use only what that release accepts`,
+    message: `Paseo ${contract.oldest.version}, which requirements.${contract.oldest.key} "${contract.oldest.range}" admits, would reject this client and show none of its UI. Raise requirements.${contract.oldest.key} or use only what that release accepts`,
     errors: result.contractErrors,
   };
 }

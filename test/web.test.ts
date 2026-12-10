@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { noWorkspaceNote, pluginEvaluationFailure, isCompactViewport, parseViewport, pickPanel, pickWorkspace } from "../src/web.ts";
+import {
+  noWorkspaceNote,
+  pluginEvaluationFailure,
+  isCompactViewport,
+  parseViewport,
+  pickPanel,
+  pickWorkspace,
+  PLUGIN_EXECUTION_BYPASS_STORAGE_KEY,
+  seedPluginExecutionBypass,
+} from "../src/web.ts";
 
 describe("web helpers", () => {
   it("reads the app's plugin evaluation warning (packages/app/src/plugins/registry.ts)", () => {
@@ -45,5 +54,22 @@ describe("web helpers", () => {
     for (const name of ["Viewer", "Viewer \u2014 doc-viewer"]) {
       expect(() => pickPanel(name, twins)).toThrow('the panel picker offers 2 panels labelled "Viewer \u2014 doc-viewer", which ppd cannot tell apart; give the panels distinct titles');
     }
+  });
+
+  it("seeds the app's plugin approval bypass from its serialized source, as Playwright runs it", () => {
+    // Playwright sends the function's source to the page, so it must not close over anything in this module.
+    const run = (storage: unknown) =>
+      new Function("localStorage", "key", `(${seedPluginExecutionBypass.toString()})(key)`)(storage, PLUGIN_EXECUTION_BYPASS_STORAGE_KEY);
+    const stored = new Map<string, string>();
+    run({ setItem: (key: string, value: string) => stored.set(key, value) });
+    expect(PLUGIN_EXECUTION_BYPASS_STORAGE_KEY).toBe("@paseo:plugin-execution-approval-bypass");
+    expect(JSON.parse(stored.get(PLUGIN_EXECUTION_BYPASS_STORAGE_KEY)!)).toBe(true);
+    expect(() =>
+      run({
+        setItem: () => {
+          throw new Error("SecurityError");
+        },
+      }),
+    ).not.toThrow();
   });
 });

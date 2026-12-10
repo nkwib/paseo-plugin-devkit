@@ -1,13 +1,14 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
-import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateServerBundle } from "../src/check/bundle.ts";
-import { compileLikePaseo, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
+import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateFactory, evaluateServerBundle } from "../src/check/bundle.ts";
+import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
 import { manifestFindings } from "../src/check/manifest.ts";
-import { appIconNames, parseBundleIconNames, parseLucideNames, staticIconNames } from "../src/check/lucide.ts";
-import { EXAMPLE, FIXTURES } from "./helpers.ts";
+import { APP_WEB_BUNDLES, appIconNames, parseBaseNames, parseBundleIconNames, parseLucideNames, SOURCE_ICON_NAMES, sourceIconNames, staticIconNames } from "../src/check/lucide.ts";
+import { EXAMPLE, FIXTURES, scratch } from "./helpers.ts";
 
 const GOOD = EXAMPLE;
 const BAD = join(FIXTURES, "bad-plugin");
@@ -15,6 +16,15 @@ const SETTINGS = join(FIXTURES, "settings-handle");
 const PASEO_SOURCE = findPaseoSource();
 const PASEO_APP = findPaseoApp();
 const HERMES = findHermes(GOOD);
+
+/** The example plugin with a setup that sends a notification (server.notifications, Paseo 0.18.0). */
+function notifyingPlugin(): string {
+  const dir = join(scratch("ppd-notify-"), "plugin");
+  cpSync(GOOD, dir, { recursive: true });
+  const server = join(dir, "index.server.ts");
+  writeFileSync(server, readFileSync(server, "utf8").replace("  server.handle(", '  void server.notifications.send({ title: "Hello", body: "loaded" });\n  server.handle('));
+  return dir;
+}
 
 describe("bundle requires", () => {
   it("lists runtime requires and flags modules outside the host lists", () => {
@@ -30,6 +40,29 @@ describe("compiled fixtures", () => {
     const evaluation = evaluateServerBundle(await compileLikePaseo(join(GOOD, "index.server.ts"), "server"), GOOD);
     expect([...evaluation.handlers.keys()]).toEqual(["hello.greet"]);
     expect(await evaluation.handlers.get("hello.greet")!({ name: "you" }, {})).toMatchObject({ text: expect.stringMatching(/^Hello, you!/), count: 1 });
+  });
+
+  it("gives the server a notifications object whose send works during setup and is recorded", async () => {
+    const dir = notifyingPlugin();
+    const evaluation = evaluateServerBundle(await compileLikePaseo(join(dir, "index.server.ts"), "server"), dir);
+    expect(evaluation.contractErrors).toEqual([]);
+    expect(evaluation.registrations).toEqual(["notifications.send", "handle"]);
+  });
+
+  it.skipIf(!PASEO_APP)("gives the server a notifications object under the installed Paseo app too", async () => {
+    const result = await compileWithHost(notifyingPlugin(), { kind: "app", ...PASEO_APP! });
+    expect(result.error).toBeUndefined();
+    expect(result.registrations).toEqual(["notifications.send", "handle"]);
+  }, 120_000);
+
+  it("keeps re-exported host module getters lazy, like Paseo 0.18's fixHermesInteropLoopBinding", async () => {
+    const dir = scratch("ppd-interop-");
+    writeFileSync(join(dir, "index.client.ts"), 'export * from "react-native";\nexport default function contribute() { return () => {}; }\n');
+    const bundle = await compileLikePaseo(join(dir, "index.client.ts"), "client");
+    expect(bundle).toContain("get: ((k) => () => from[k])(key)");
+    expect(bundle).not.toContain("value: from[key]");
+    const host = { Platform: { OS: "ios" }, get DevMenu(): never { throw new Error("unrelated getter ran") } };
+    expect(typeof evaluateFactory(bundle, () => host)).toBe("function");
   });
 
   it("records client contributions and their icons under stub host modules", async () => {
@@ -144,12 +177,43 @@ describe("Lucide names", () => {
     expect([...parseBundleIconNames(bundle)].sort()).toEqual(["AArrowDown", "ArrowLeft"]);
   });
 
+  it("expands Paseo's LUCIDE_BASE_NAMES list into N, NIcon and LucideN", () => {
+    const names = parseBaseNames('export const LUCIDE_BASE_NAMES =\n  "AArrowDown Hand";\n')!;
+    expect([...names].sort()).toEqual(["AArrowDown", "AArrowDownIcon", "Hand", "HandIcon", "LucideAArrowDown", "LucideHand"]);
+    expect(parseBaseNames('Object.defineProperty(f,"AArrowDown",{enumerable:!0})')).toBeNull();
+  });
+
+  it("prefers the app's LUCIDE_BASE_NAMES chunk and falls back to the exports of any chunk", () => {
+    const exportsChunk = '__d(function(g,r,i,a,m,e,d){Object.defineProperty(f,"AArrowDown",{enumerable:!0,get:function(){return g.default}}),Object.defineProperty(f,"LucideProvider",{enumerable:!0,get:function(){return b.default}})},1);';
+    const before = scratch("ppd-icons-");
+    mkdirSync(join(before, APP_WEB_BUNDLES), { recursive: true });
+    writeFileSync(join(before, APP_WEB_BUNDLES, "index-1.js"), exportsChunk);
+    expect(appIconNames(before)!.names.has("AArrowDown")).toBe(true);
+    const after = scratch("ppd-icons-");
+    mkdirSync(join(after, APP_WEB_BUNDLES), { recursive: true });
+    writeFileSync(join(after, APP_WEB_BUNDLES, "catalog-1.js"), exportsChunk);
+    writeFileSync(join(after, APP_WEB_BUNDLES, "index-1.js"), 'Object.defineProperty(e,"LUCIDE_BASE_NAMES",{enumerable:!0,get:function(){return o}});const o="AArrowDown Hand"');
+    const icons = appIconNames(after)!;
+    expect(icons.source).toMatch(/index-1\.js$/);
+    expect(icons.names.has("LucideHand")).toBe(true);
+    expect(icons.names.has("LucideProvider")).toBe(false);
+  });
+
+  it("reads names.ts from a Paseo checkout at 0.20.0 or later", () => {
+    const root = scratch("ppd-src-");
+    mkdirSync(join(root, SOURCE_ICON_NAMES, ".."), { recursive: true });
+    writeFileSync(join(root, SOURCE_ICON_NAMES), 'export const LUCIDE_BASE_NAMES =\n  "AArrowDown Hand";\n');
+    expect(sourceIconNames(root)).toMatchObject({ source: join(root, SOURCE_ICON_NAMES) });
+    expect(sourceIconNames(root)!.names.has("HandIcon")).toBe(true);
+    expect(sourceIconNames(scratch("ppd-src-"))).toBeNull();
+  });
+
   it.skipIf(!PASEO_APP)("reads the installed app's icon set", () => {
     const icons = appIconNames(PASEO_APP!.resources)!;
     expect(icons.names.size).toBeGreaterThan(5000);
     expect(icons.names.has("Hand")).toBe(true);
     expect(icons.names.has("HandWave")).toBe(false);
-    expect(icons.names.has("Icon")).toBe(false);
+    for (const notIcon of ["Icon", "createLucideIcon", "LucideProvider", "useLucideContext"]) expect(icons.names.has(notIcon)).toBe(false);
   });
 
   it("finds icon literals in client source", () => {
@@ -168,6 +232,20 @@ describe("manifest rules (vendored from Paseo's manifest.ts)", () => {
       'build must be a non-empty list of argv arrays, e.g. [["npm", "ci", "--omit=dev", "--ignore-scripts"]]; shell strings are rejected',
     ]);
     expect(manifestFindings({ id: "hello" }).errors[0]).toMatch(/missing requirements.paseo/);
+  });
+
+  it("accepts requirements.app (0.19.0) and listing translations (0.20.0)", () => {
+    const manifest = { id: "hello", requirements: { paseo: ">=0.19.0", app: ">=0.20.0" }, translations: { "zh-CN": { name: "示例" } } };
+    expect(manifestFindings(manifest)).toEqual({ errors: [], warnings: [] });
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.19.0", app: "0.20+" } }).errors).toEqual([
+      'invalid requirements.app "0.20+": use an npm semver range such as ">=0.11.2"',
+    ]);
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.11.2", app: ">=0.20.0" } }).warnings).toEqual([
+      'requirements.app needs Paseo 0.19.0 or later: older daemons reject the manifest (requirements is strict), and requirements.paseo ">=0.11.2" admits them',
+    ]);
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.11.2", apps: ">=1" } }).errors).toEqual([
+      'unknown requirement "apps": requirements is strict and accepts only "paseo" and "app"',
+    ]);
   });
 });
 

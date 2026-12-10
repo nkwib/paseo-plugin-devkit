@@ -12,6 +12,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import coerce from "semver/functions/coerce.js";
+import lt from "semver/functions/lt.js";
+import { VERIFIED_PASEO } from "./compat.ts";
 import { findPaseoBin, paseoVersion } from "./paseo.ts";
 import { run } from "./proc.ts";
 import { devDaemonEnv } from "./safety.ts";
@@ -23,8 +26,8 @@ export type Template = (typeof TEMPLATES)[number];
 
 /** Where `npm install` gets the devkit from: the npm release this ppd belongs to. --devkit overrides it. */
 export const DEFAULT_DEVKIT_SPEC = `^${DEVKIT_VERSION}`;
-/** SDK version for the built-in base when there is no Paseo CLI to ask. */
-export const FALLBACK_PASEO_VERSION = "0.11.4";
+/** First Paseo with `server.addHook` and the hook names the agent-hook template uses (getpaseo/paseo packages/plugin/src/server/lifecycle.ts, v0.15.0-beta.1). */
+const ADD_HOOK_SINCE = "0.15.0";
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,14 +96,14 @@ export async function createPlugin(target: string, options: CreateOptions = {}):
   if (existsSync(dir) && readdirSync(dir).length > 0) throw new UsageError(`${dir} is not empty`);
   const name = options.name ?? displayName(id);
 
-  const init = options.paseo === null ? { ok: false as const, note: "skipped (--no-init)" } : runInit(dir, id, options.paseo);
+  const init = options.paseo === null ? { ok: false as const, note: "skipped (--no-init)" } : runInit(dir, id, template, options.paseo);
   let baseNote: string | null = null;
   if (init.ok) {
     log(`base: paseo plugin init (Paseo ${init.version ?? "?"})`);
   } else {
     baseNote = init.note;
     log(`base: built-in (${init.note})`);
-    writeBuiltinBase(dir, id, init.version ?? FALLBACK_PASEO_VERSION);
+    writeBuiltinBase(dir, id, init.version ?? VERIFIED_PASEO);
   }
 
   // Init's sample code is replaced by the template. The directory was empty, so these are all init's.
@@ -123,13 +126,17 @@ export async function createPlugin(target: string, options: CreateOptions = {}):
 
 type InitResult = { ok: true; version: string | null } | { ok: false; note: string; version?: string | null };
 
-function runInit(dir: string, id: string, explicit: string | undefined): InitResult {
+function runInit(dir: string, id: string, template: Template, explicit: string | undefined): InitResult {
   const bin = findPaseoBin(explicit);
   if (!bin) {
     if (explicit) throw new Error(`Paseo CLI ${explicit} does not exist`);
     return { ok: false, note: "no Paseo CLI found" };
   }
   const version = paseoVersion(bin);
+  const parsed = version ? coerce(version) : null;
+  if (template === "agent-hook" && parsed && lt(parsed, ADD_HOOK_SINCE)) {
+    throw new UsageError(`the agent-hook template needs Paseo ${ADD_HOOK_SINCE} or later (server.addHook), found ${version} at ${bin}: update Paseo`);
+  }
   mkdirSync(dirname(dir), { recursive: true });
   // cwd and PASEO_HOME are temp paths: init takes an absolute path and needs no daemon, so nothing may
   // resolve to ~/.paseo. Init does not create the home.
@@ -228,7 +235,7 @@ function patchPackageJson(dir: string, template: Template, devkit: string, descr
     [key: string]: unknown;
   };
   const deps = pkg.devDependencies ?? {};
-  const sdk = deps["@getpaseo/plugin"] ?? FALLBACK_PASEO_VERSION;
+  const sdk = deps["@getpaseo/plugin"] ?? VERIFIED_PASEO;
   pkg.description = description;
   pkg.type = "module";
   pkg.scripts = { ...pkg.scripts, ...scriptsFor() };

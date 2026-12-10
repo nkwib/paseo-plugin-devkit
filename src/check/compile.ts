@@ -1,5 +1,7 @@
 // Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9bd58f66b2dfc195898bf1178e84f02933c0d41e:
-//   packages/server/src/server/plugins/compiler.ts (wrapCommonJsBundle, makeHermesInteropEager, compileTarget build options)
+//   packages/server/src/server/plugins/compiler.ts (wrapCommonJsBundle, compileTarget build options)
+// and at commit 9eab3b278f7a5288f1aed5b71f2889ffc3ecde61 (v0.18.0):
+//   packages/server/src/server/plugins/compiler-build.ts (fixHermesInteropLoopBinding)
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the build runs on the devkit's own esbuild without Paseo's import-boundary plugin, metafile dependency
 // check or type walk, and esbuild errors are reported with file:line:column.
@@ -16,7 +18,7 @@ import { build } from "esbuild";
 import { CLIENT_HOST_MODULES, SDK_SPECIFIERS, SERVER_HOST_MODULES } from "./host.ts";
 import { describeNoResult, runChild } from "./isolate.ts";
 import { layoutMismatch } from "../compat.ts";
-import { atLeast, CLIENT_METHOD_SINCE } from "./client-rules.ts";
+import { atLeast, ClientRules } from "./client-rules.ts";
 import { which } from "../proc.ts";
 
 export type Target = "client" | "server";
@@ -63,10 +65,16 @@ export const APP_PLUGINS = "app.asar/node_modules/@getpaseo/server/dist/server/s
 /** The functions scripts/host-compile.mjs needs from those modules. */
 export const HOST_COMPILE_EXPORTS = ["readPluginManifest", "compilePlugin", "evaluateBundle"] as const;
 
+/**
+ * The Electron helpers, preferred first. Since 0.20.0 (#11958) plugin runtimes run under "Paseo Helper (Plugin)",
+ * the only helper signed to load third-party native .node addons (packages/desktop/bin/paseo).
+ */
+const APP_HELPERS = ["Paseo Helper (Plugin)", "Paseo Helper"].map((name) => `Contents/Frameworks/${name}.app/Contents/MacOS/${name}`);
+
 export function paseoAppAt(app: string): PaseoApp | null {
   const resources = join(app, "Contents/Resources");
-  const helper = join(app, "Contents/Frameworks/Paseo Helper.app/Contents/MacOS/Paseo Helper");
-  if (!existsSync(join(resources, "app.asar")) || !existsSync(helper)) return null;
+  const helper = APP_HELPERS.map((path) => join(app, path)).find(existsSync);
+  if (!existsSync(join(resources, "app.asar")) || !helper) return null;
   const plist = existsSync(join(app, "Contents/Info.plist")) ? readFileSync(join(app, "Contents/Info.plist"), "utf8") : "";
   const version = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? null;
   return { app: resolve(app), resources, helper, version };
@@ -113,8 +121,8 @@ export function paseoHostVersion(host: PaseoHost | null): string | undefined {
   try {
     evaluator = readFileSync(join(host.root, "packages/app/src/plugins/evaluate.ts"), "utf8");
   } catch {}
-  for (const [method, since] of CLIENT_METHOD_SINCE) {
-    if (evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
+  for (const [method, { since }] of ClientRules.methods) {
+    if (since && evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
   }
   return version;
 }
@@ -186,7 +194,7 @@ export async function compileApprox(entry: string, target: Target): Promise<Appr
   }
   const output = result.outputFiles[0]?.text;
   if (!output) throw new Error(`${target} compilation produced no output`);
-  return { bundle: wrapCommonJs(output.replaceAll("get: () => from[key]", "value: from[key]")) };
+  return { bundle: wrapCommonJs(output.replaceAll("get: () => from[key]", "get: ((k) => () => from[k])(key)")) };
 }
 
 export interface PaseoCompileResult {

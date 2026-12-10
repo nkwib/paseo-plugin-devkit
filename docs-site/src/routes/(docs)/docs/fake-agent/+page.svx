@@ -31,7 +31,7 @@ fake agent provider "fake-agent" installed: paseo run --provider fake-agent '<sc
 
 It appears in the app as the provider `fake-agent` with one model, "Scripted". It writes and edits files for real in
 the agent's cwd and calls tools on the MCP servers in the agent's session config, which is where plugins inject them
-in `before("agent.create")`. Paseo's own mock provider needs a development build and supports no MCP servers.
+in the `agent.create.before` hook. Paseo's own mock provider needs a development build and supports no MCP servers.
 
 <Callout kind="tip" title="Workspaces">
 
@@ -94,8 +94,8 @@ npx ppd paseo -- logs <agent id>
 a is 2 now
 ```
 
-`src/a.ts` now holds `export const a = 2;`. The canonical timeline, as a plugin's `agent.turn_ended` hook sees it
-(read with `agentTimeline`, below):
+`src/a.ts` now holds `export const a = 2;`. The canonical timeline, which a plugin's `agent.turn.after` hook reads
+back with `timeline.refetch` (read here with `agentTimeline`, below):
 
 ```json
 {"type":"reasoning","text":"add a constant, then check it"}
@@ -110,8 +110,8 @@ A failed tool call does not fail the turn; this one ended `completed`.
 
 <h2 id="outcomes">How a turn ends</h2>
 
-A turn emits `user_message`, then its steps, then ends like a real provider's, so `agent.turn_started` and
-`agent.turn_ended` fire as usual:
+A turn emits `user_message`, then its steps, then ends like a real provider's, so `agent.turn.before` and
+`agent.turn.after` fire as usual:
 
 - `completed`: every step ran.
 - `failed`: a `fail` step, an invalid script, or a shell step the daemon refused. `paseo run` shows the agent as
@@ -186,7 +186,7 @@ the tool call's `output`.
 - An unknown server is a failed tool call, and the turn goes on:
   `no MCP server "nope" in the session config (have: none)`.
 
-The [server hooks recipe](/docs/recipes/server-hooks) injects an MCP server with `before("agent.create")` and calls
+The [server hooks recipe](/docs/recipes/server-hooks) injects an MCP server with `agent.create.before` and calls
 it from a fake turn.
 
 <h2 id="tests">From tests</h2>

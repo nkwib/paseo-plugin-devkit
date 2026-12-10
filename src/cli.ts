@@ -45,7 +45,7 @@ tsconfig node types, an @types/node ~22 pin, .gitignore, vitest with a host-cont
 (check, test, dev, typecheck) and a README.
 
   --template T  panel (default): workspace panel + Command Center item + one RPC (the devkit's hello-plugin)
-                agent-hook: server.on("agent.turn_ended") appends a timeline card; client renderer + screen
+                agent-hook: server.addHook("agent.turn.after") appends a timeline card; client renderer + screen
   --id ID       manifest id (default: the directory name)
   --name NAME   display name (default: from the id)
   --devkit SPEC package.json spec for paseo-plugin-devkit (default: ^${DEVKIT_VERSION}, this release on npm;
@@ -57,7 +57,8 @@ ppd daemon down [--name N] [--keep-home]
 ppd daemon status [--name N] [--json] [--all]
 
 Starts a detached Paseo daemon in a fresh home under $TMPDIR on a free port (7800-7899), with plugins and the web
-UI on and relay, MCP and speech off. State lives in ~/.local/state/paseo-plugin-devkit (PPD_STATE_DIR).
+UI on and relay, agent tools, provider usage and speech off. State lives in ~/.local/state/paseo-plugin-devkit
+(PPD_STATE_DIR).
 
   --port N         port to listen on (6767 is refused)
   --name N         run several daemons side by side (default: "default")

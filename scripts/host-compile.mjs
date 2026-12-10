@@ -77,10 +77,18 @@ if (bundles.serverBundle) {
     const setup = host.evaluateBundle(bundles.serverBundle);
     result.evalMs = Math.round(performance.now() - started);
     const noop = () => {};
+    // server.notifications is an object, not a registrar, since 0.18.0 (#10888): packages/plugin/src/server/contracts.ts.
+    const notifications = {
+      send: async () => {
+        result.registrations.push("notifications.send");
+        return { status: "sent", notificationId: "ppd-check" };
+      },
+    };
     const server = new Proxy(
       {},
       {
         get: (_, key) => {
+          if (key === "notifications") return notifications;
           if (typeof key !== "string") return undefined;
           return (first) => {
             result.registrations.push(key);

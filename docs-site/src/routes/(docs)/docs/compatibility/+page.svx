@@ -89,11 +89,12 @@ already adapted to RN 0.87.1 or newer host versions, and is not a universal RN c
 | Relies on | Used by | When it changes |
 | --- | --- | --- |
 | `compiler.js`, `bundle-evaluator.js` and `manifest.js` from `@getpaseo/server` inside the app's `app.asar` (`dist/server/server/plugins`) | `ppd check` (real compile and server evaluation) | `paseo-compile` fails with "could not load Paseo's plugin compiler", the expected path, and the verified and found versions. `ppd check --approx` or `PASEO_SOURCE` works around it. |
-| The Lucide exports in the app's web bundle (`app-dist/_expo/static/js/web/index-*.js`) | icon checks | `lucide-icons` warns and falls back to the plugin's own `lucide-react-native`. |
+| The icon list in the app's web bundle (`app-dist/_expo/static/js/web/*.js`): `LUCIDE_BASE_NAMES` from 0.20.0, the Lucide exports before | icon checks | `lucide-icons` warns and falls back to the plugin's own `lucide-react-native`. |
 | `@getpaseo/client` and `ws` inside `app.asar` | `agentTimeline` | the call fails naming the modules it looked for. |
-| `paseo daemon run --home`, `PASEO_HOME`, `PASEO_LISTEN` and the `config.json` keys | `ppd daemon up` | a start failure prints the daemon output and how it was started. |
-| Accessible names in the web UI ("New workspace", "Open menu", "Workspace actions", "Search commands") | `ppd web`, `PaseoWeb` | a timeout names the label it waited for. |
-| Rules vendored from Paseo (client registration for 0.12 and 0.13 or later, the release that added each newer client method, manifest schema, build options) | every `ppd check` (`manifest`, `client-eval`), the client check in `ppd install` and `ppd dev`, and the approximation's compile | drift shows up in the weekly CI job against Paseo main. |
+| `paseo daemon run --home`, `PASEO_HOME`, `PASEO_LISTEN` and the `config.json` keys (`daemon.tools` from 0.19.0, `daemon.mcp` before, `daemon.usage` from 0.15.0) | `ppd daemon up` | a start failure prints the daemon output and how it was started. |
+| Accessible names in the web UI ("New workspace", "Open menu", "Workspace actions") and the Command Center's `command-center-input` test id | `ppd web`, `PaseoWeb` | a timeout names the label it waited for. |
+| The `@paseo:plugin-execution-approval-bypass` localStorage key (0.19.0 and later) that skips the "Allow plugin in this app?" prompt in the dev browser | `ppd web`, `PaseoWeb` | plugin clicks time out behind the prompt. |
+| Rules vendored from Paseo (client registration for 0.12, 0.13 and 0.16 to 0.20.3, the release that added each newer client method, manifest schema, build options) | every `ppd check` (`manifest`, `client-eval`), the client check in `ppd install` and `ppd dev`, and the approximation's compile | drift shows up in the weekly CI job against Paseo main. |
 
 `ppd daemon up` prints a note when the installed Paseo is not {meta.verifiedPaseo}, and `ppd doctor` shows the same text
 as a warning on its `paseo CLI` line:

@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { daemonDown, daemonUp } from "../src/daemon.ts";
 import { devLoop } from "../src/dev.ts";
 import { installPlugin } from "../src/install.ts";
-import { findPaseoBin } from "../src/paseo.ts";
-import { PaseoWeb } from "../src/web.ts";
+import { findPaseoBin, runPaseo } from "../src/paseo.ts";
+import { PaseoWeb, type Viewport } from "../src/web.ts";
 import { EXAMPLE, scratch } from "./helpers.ts";
 
 const enabled = process.env.PPD_E2E === "1" && findPaseoBin() !== null;
@@ -16,9 +16,16 @@ const name = "review-e2e";
 
 describe.skipIf(!enabled)("review findings against a dev daemon (PPD_E2E=1)", () => {
   let url = "";
+  let serverId = "";
+  let workspaceId = "";
   beforeAll(async () => {
     process.env.PPD_STATE_DIR = scratch("ppd-review-e2e-state-");
-    url = (await daemonUp({ name, port: Number(process.env.PPD_E2E_PORT ?? 7834), log: () => {} })).url;
+    const workspace = scratch("ppd-review-e2e-ws-");
+    const daemon = await daemonUp({ name, port: Number(process.env.PPD_E2E_PORT ?? 7834), workspace, log: () => {} });
+    url = daemon.url;
+    const cli = (args: string[]) => JSON.parse(runPaseo(daemon.paseoBin, daemon.home, [...args, "--json"]).stdout);
+    serverId = cli(["daemon", "status"]).serverId;
+    workspaceId = cli(["workspace", "ls"]).find((entry: { cwd: string }) => entry.cwd === workspace).workspaceId;
   }, 120_000);
   afterAll(() => daemonDown({ name, log: () => {} }));
 
@@ -26,6 +33,23 @@ describe.skipIf(!enabled)("review findings against a dev daemon (PPD_E2E=1)", ()
     expect((await installPlugin(EXAMPLE, { name, log: () => {} })).status).toBe("running");
     expect((await installPlugin(EXAMPLE, { name, log: () => {} })).status).toBe("running");
   }, 120_000);
+
+  it.each<[string, Viewport | undefined]>([
+    ["desktop", undefined],
+    ["compact, through Open menu and Search", { width: 390, height: 844 }],
+  ])("runs a Command Center item and clicks in the panel it opens (%s)", async (_, viewport) => {
+    expect((await installPlugin(EXAMPLE, { name, log: () => {} })).status).toBe("running");
+    const web = await PaseoWeb.launch({ url, viewport });
+    try {
+      await web.openWorkspace(serverId, workspaceId);
+      await web.runCommand("Open Hello panel");
+      await web.click("Greet");
+      await web.page.getByText(/^Hello, Paseo! \(from the plugin server on .+\) Call #\d+\.$/).waitFor({ timeout: 15_000 });
+      expect(web.pluginErrors).toEqual([]);
+    } finally {
+      await web.close();
+    }
+  }, 180_000);
 
   it("surfaces a plugin whose client the app fails to evaluate (unknown icon) in install or web", async () => {
     const dir = join(scratch("ppd-review-e2e-"), "bad-icon");

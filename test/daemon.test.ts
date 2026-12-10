@@ -54,14 +54,29 @@ describe("pickPort", () => {
 });
 
 describe("buildDaemonConfig", () => {
-  it("enables plugins, disables relay, MCP and speech, and wires the web UI", () => {
-    const config = buildDaemonConfig("127.0.0.1:7800", "/Apps/Paseo.app/Contents/Resources/app-dist") as Record<string, any>;
+  it("enables plugins, disables relay, agent tools, usage and speech, and wires the web UI", () => {
+    const config = buildDaemonConfig("127.0.0.1:7800", "/Apps/Paseo.app/Contents/Resources/app-dist", "0.20.3") as Record<string, any>;
     expect(config.pluginsEnabled).toBe(true);
-    expect(config.daemon).toEqual({ listen: "127.0.0.1:7800", relay: { enabled: false }, mcp: { enabled: false } });
+    expect(config.daemon).toEqual({ listen: "127.0.0.1:7800", relay: { enabled: false }, tools: { enabled: false }, usage: { enabled: false } });
     expect(config.features.dictation.enabled).toBe(false);
     expect(config.features.voiceMode.enabled).toBe(false);
     expect(config.features.webUi).toEqual({ enabled: true, distDir: "/Apps/Paseo.app/Contents/Resources/app-dist" });
     expect((buildDaemonConfig("127.0.0.1:7800", null) as Record<string, any>).features.webUi).toBeUndefined();
+  });
+
+  it("writes the legacy daemon.mcp key for daemons before 0.19.0, whose strict schema rejects daemon.tools", () => {
+    const daemon = (version: string | null) => (buildDaemonConfig("127.0.0.1:7800", null, version) as Record<string, any>).daemon;
+    expect(daemon("0.18.2")).toEqual({ listen: "127.0.0.1:7800", relay: { enabled: false }, mcp: { enabled: false }, usage: { enabled: false } });
+    expect(daemon("0.15.4").tools).toBeUndefined();
+    expect(daemon("0.19.0-beta.1")).toMatchObject({ tools: { enabled: false } });
+    expect(daemon(null)).toMatchObject({ tools: { enabled: false } });
+  });
+
+  it("turns provider usage off only on daemons from 0.15.0, whose strict schema has daemon.usage", () => {
+    const daemon = (version: string | null) => (buildDaemonConfig("127.0.0.1:7800", null, version) as Record<string, any>).daemon;
+    expect(daemon("0.14.0").usage).toBeUndefined();
+    expect(daemon("0.15.0-beta.1").usage).toEqual({ enabled: false });
+    expect(daemon(null).usage).toEqual({ enabled: false });
   });
 });
 

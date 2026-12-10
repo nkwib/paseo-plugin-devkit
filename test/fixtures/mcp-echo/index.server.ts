@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
-// Minimal MCP Streamable HTTP server (JSON responses) with one tool, `echo`, injected in before("agent.create").
+// Minimal MCP Streamable HTTP server (JSON responses) with one tool, `echo`, injected in the agent.create.before hook.
 export default function contribute(server: PluginServerContext) {
   const http = createServer((request, response) => {
     let body = "";
@@ -22,7 +22,7 @@ export default function contribute(server: PluginServerContext) {
     });
   });
   http.listen(0, "127.0.0.1");
-  server.before("agent.create", ({ request }) => {
+  server.addHook("agent.create.before", async ({ request }) => {
     const address = http.address();
     if (!address || typeof address === "string") return undefined;
     const echo = { type: "http" as const, url: `http://127.0.0.1:${address.port}/mcp` };
