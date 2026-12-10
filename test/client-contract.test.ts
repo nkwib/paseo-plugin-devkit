@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateClientBundle } from "../src/check/bundle.ts";
 import { ClientRules, rulesProvenance } from "../src/check/client-rules.ts";
 import { paseoHostVersion } from "../src/check/compile.ts";
-import { checkClient, runChecks } from "../src/check/index.ts";
+import { checkClient, clientContract, runChecks } from "../src/check/index.ts";
 import { EXAMPLE, scratch } from "./helpers.ts";
 
 const icons = new Set(["FileText"]);
@@ -190,6 +190,24 @@ describe("which version ppd check applies", () => {
     const notes = (await checkClient(plugin(">=0.12.0", fileCall), { paseoSource: host }))?.notes ?? [];
     expect(notes[0]).toMatch(/^Paseo 0\.12\.0, which requirements\.paseo ">=0\.12\.0" admits, would reject this client .*: Paseo 0\.12\.0 has no client\.addFilePanel/);
     expect((await checkClient(plugin(">=0.13.0", fileCall), { paseoSource: host }))?.notes.filter((note) => note.includes("would reject"))).toEqual([]);
+  });
+
+  it("warns when an admitted app is older than any newer rule the host has, not only the 0.13 one", async () => {
+    const footer = 'client.addChatFooterItem({ id: "footer", Component: function () {} })';
+    const host = source("0.20.3", "");
+    const notes = (await checkClient(plugin(">=0.20.0", footer), { paseoSource: host }))?.notes ?? [];
+    expect(notes[0]).toMatch(/^Paseo 0\.20\.0, which requirements\.paseo ">=0\.20\.0" admits, would reject this client .*: Paseo 0\.20\.0 has no client\.addChatFooterItem \(added in 0\.20\.3\)/);
+    const guarded = (await checkClient(plugin(">=0.20.0", `if (typeof client.addChatFooterItem === "function") ${footer}`), { paseoSource: host }))?.notes ?? [];
+    expect(guarded.filter((note) => note.includes("would reject"))).toEqual([]);
+  });
+
+  it("evaluates the oldest admitted app only when a rule changed between it and the checked version", () => {
+    const host = sourceHost("0.20.3", "");
+    expect(clientContract(host, plugin(">=0.20.0", "")).oldest).toEqual({ version: "0.20.0", range: ">=0.20.0" });
+    expect(clientContract(host, plugin(">=0.20.3", "")).oldest).toBeNull();
+    expect(clientContract(sourceHost("0.17.6", ""), plugin(">=0.17.0", "")).oldest).toBeNull();
+    expect(clientContract(sourceHost("0.16.0", ""), plugin(">=0.16.0-beta.2", "")).oldest).toEqual({ version: "0.16.0-beta.2", range: ">=0.16.0-beta.2" });
+    expect(clientContract(sourceHost("0.13.0", ""), plugin(">=0.12.0", "")).oldest).toEqual({ version: "0.12.0", range: ">=0.12.0" });
   });
 
   it("checks against the range's lower bound when the range excludes the installed app", async () => {

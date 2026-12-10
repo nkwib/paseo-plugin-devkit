@@ -8,7 +8,7 @@ import coerce from "semver/functions/coerce.js";
 import satisfies from "semver/functions/satisfies.js";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, formatKb, sizeReport } from "./bundle.ts";
 import { compileApprox, CompileError, compileLikePaseo, compileWithHost, describeHost, findEntries, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion, PASEO_COMPILER, type PaseoHost, PASEO_SOURCE_MISSING } from "./compile.ts";
-import { hasContract013, rulesProvenance } from "./client-rules.ts";
+import { contractChanges, rulesProvenance } from "./client-rules.ts";
 import { VERIFIED_PASEO } from "../compat.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "./hermes.ts";
 import { boundaryFindings, dependencyFindings, externalPackages, pluginFiles, typesNodeFinding } from "./imports.ts";
@@ -50,7 +50,7 @@ interface Manifest {
   [key: string]: unknown;
 }
 
-interface ClientContract {
+export interface ClientContract {
   /** The app version whose registration rules the client is checked against. */
   version: string;
   /** The oldest app requirements.paseo admits, when its contract differs from `version`'s. */
@@ -63,7 +63,7 @@ interface ClientContract {
  * The host's version; without a host, the oldest app requirements.paseo admits; else the verified release. Apps below
  * the range skip the plugin, so only the range's lower bound can reach older rules than the host's.
  */
-function clientContract(host: PaseoHost | null, dir: string): ClientContract {
+export function clientContract(host: PaseoHost | null, dir: string): ClientContract {
   let range: unknown;
   try {
     range = JSON.parse(readFileSync(resolve(dir, "paseo-plugin.json"), "utf8"))?.requirements?.paseo;
@@ -75,7 +75,7 @@ function clientContract(host: PaseoHost | null, dir: string): ClientContract {
   const admitted = (version: string) => satisfies(version, range as string, { loose: true }) || satisfies(coerce(version)?.version ?? version, range as string);
   const excluded = hostVersion !== undefined && lowest !== undefined && !admitted(hostVersion);
   const version = (excluded ? lowest : hostVersion) ?? lowest ?? VERIFIED_PASEO;
-  const older = lowest !== undefined && hasContract013(version) && !hasContract013(lowest);
+  const older = lowest !== undefined && contractChanges(lowest, version);
   return { version, oldest: older ? { version: lowest, range: range as string } : null, excludedHost: excluded ? hostVersion : null };
 }
 

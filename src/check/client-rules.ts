@@ -168,6 +168,14 @@ export function hasContract013(version: string): boolean {
   return atLeast(version, CONTRACT_0_13);
 }
 
+/**
+ * Whether the app at `newer` judges registrations differently from the app at `older`: some method's first release
+ * lies in (older, newer]. Every versioned rule is gated on such a release, so this covers them all.
+ */
+export function contractChanges(older: string, newer: string): boolean {
+  return [...ClientRules.methods.values()].some(({ since }) => since !== undefined && !atLeast(older, since) && atLeast(newer, since));
+}
+
 /** A TypeError from calling `method` while it is undefined, under any receiver name a bundler gives `client`. */
 function callsMissing(error: unknown, method: string): boolean {
   return error instanceof TypeError && new RegExp(`\\b${method} is not a function`).test(error.message);
