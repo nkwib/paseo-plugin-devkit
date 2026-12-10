@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import coerce from "semver/functions/coerce.js";
+import gte from "semver/functions/gte.js";
 import { versionNote } from "./compat.ts";
 import { findPaseoBin, findWebDist, paseoVersion, runPaseo } from "./paseo.ts";
 import { FAKE_AGENT_DIR, FAKE_AGENT_ID } from "./fake-agent.ts";
@@ -65,11 +67,20 @@ function forgetDaemon(name: string): void {
   rmSync(recordPath(name), { force: true });
 }
 
-/** The config.json written into a dev home. Relay and MCP stay off; speech is off so no models download. */
-export function buildDaemonConfig(listen: string, webDist: string | null): object {
+/**
+ * `daemon.tools` replaced `daemon.mcp` in 0.19.0 (95cc11ab7, #11189), and `daemon` is a strict object, so older
+ * daemons refuse `tools` and the legacy `mcp` shim goes after 2027-06-01 (COMPAT(legacyToolsConfig)):
+ * packages/server/src/server/persisted-config.ts at v0.11.4, v0.12.0, v0.15.4, v0.18.2 and v0.20.3.
+ */
+export const DAEMON_TOOLS_SINCE = "0.19.0";
+
+/** The config.json written into a dev home. Relay and agent tools stay off; speech is off so no models download. */
+export function buildDaemonConfig(listen: string, webDist: string | null, version: string | null = null): object {
+  const parsed = version ? coerce(version) : null;
+  const tools = parsed === null || gte(parsed, DAEMON_TOOLS_SINCE) ? { tools: { enabled: false } } : { mcp: { enabled: false } };
   return {
     version: 1,
-    daemon: { listen, relay: { enabled: false }, mcp: { enabled: false } },
+    daemon: { listen, relay: { enabled: false }, ...tools },
     features: {
       dictation: { enabled: false },
       voiceMode: { enabled: false },
@@ -160,7 +171,8 @@ export async function daemonUp(options: UpOptions = {}): Promise<DaemonRecord> {
   const home = assertSafeHome(mkdtempSync(join(canonicalPath(tmpdir()), `ppd-${name}-`)));
   writeFileSync(join(home, HOME_MARKER), `created by paseo-plugin-devkit for daemon "${name}"\n`);
   const listen = `127.0.0.1:${port}`;
-  writeFileSync(join(home, "config.json"), `${JSON.stringify(buildDaemonConfig(listen, webDist), null, 2)}\n`);
+  const version = paseoVersion(paseoBin);
+  writeFileSync(join(home, "config.json"), `${JSON.stringify(buildDaemonConfig(listen, webDist, version), null, 2)}\n`);
 
   const out = openSync(join(home, "daemon.out"), "a");
   const child = spawn(paseoBin, ["daemon", "run", "--home", home], {
@@ -182,7 +194,7 @@ export async function daemonUp(options: UpOptions = {}): Promise<DaemonRecord> {
     home,
     url: daemonUrl(port),
     paseoBin,
-    paseoVersion: paseoVersion(paseoBin),
+    paseoVersion: version,
     webDist,
     startedAt: new Date().toISOString(),
   };
