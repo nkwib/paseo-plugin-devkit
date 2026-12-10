@@ -73,14 +73,20 @@ function forgetDaemon(name: string): void {
  * packages/server/src/server/persisted-config.ts at v0.11.4, v0.12.0, v0.15.4, v0.18.2 and v0.20.3.
  */
 export const DAEMON_TOOLS_SINCE = "0.19.0";
+/**
+ * `daemon.usage` stops the daemon reading the user's provider accounts for the usage meters the app shows, which would
+ * otherwise land in `ppd web` screenshots. Absent at v0.14.0, present from v0.15.0-beta.1 (persisted-config.ts).
+ */
+export const DAEMON_USAGE_SINCE = "0.15.0";
 
-/** The config.json written into a dev home. Relay and agent tools stay off; speech is off so no models download. */
+/** The config.json written into a dev home. Relay, agent tools and usage stay off; speech is off so no models download. */
 export function buildDaemonConfig(listen: string, webDist: string | null, version: string | null = null): object {
   const parsed = version ? coerce(version) : null;
   const tools = parsed === null || gte(parsed, DAEMON_TOOLS_SINCE) ? { tools: { enabled: false } } : { mcp: { enabled: false } };
+  const usage = parsed === null || gte(parsed, DAEMON_USAGE_SINCE) ? { usage: { enabled: false } } : {};
   return {
     version: 1,
-    daemon: { listen, relay: { enabled: false }, ...tools },
+    daemon: { listen, relay: { enabled: false }, ...tools, ...usage },
     features: {
       dictation: { enabled: false },
       voiceMode: { enabled: false },
