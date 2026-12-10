@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
-import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateServerBundle } from "../src/check/bundle.ts";
+import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateFactory, evaluateServerBundle } from "../src/check/bundle.ts";
 import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
@@ -54,6 +54,16 @@ describe("compiled fixtures", () => {
     expect(result.error).toBeUndefined();
     expect(result.registrations).toEqual(["notifications.send", "handle"]);
   }, 120_000);
+
+  it("keeps re-exported host module getters lazy, like Paseo 0.18's fixHermesInteropLoopBinding", async () => {
+    const dir = scratch("ppd-interop-");
+    writeFileSync(join(dir, "index.client.ts"), 'export * from "react-native";\nexport default function contribute() { return () => {}; }\n');
+    const bundle = await compileLikePaseo(join(dir, "index.client.ts"), "client");
+    expect(bundle).toContain("get: ((k) => () => from[k])(key)");
+    expect(bundle).not.toContain("value: from[key]");
+    const host = { Platform: { OS: "ios" }, get DevMenu(): never { throw new Error("unrelated getter ran") } };
+    expect(typeof evaluateFactory(bundle, () => host)).toBe("function");
+  });
 
   it("records client contributions and their icons under stub host modules", async () => {
     const evaluation = await evaluateClientBundle(await compileLikePaseo(join(GOOD, "index.client.tsx"), "client"), GOOD);

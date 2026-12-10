@@ -1,5 +1,7 @@
 // Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9bd58f66b2dfc195898bf1178e84f02933c0d41e:
-//   packages/server/src/server/plugins/compiler.ts (wrapCommonJsBundle, makeHermesInteropEager, compileTarget build options)
+//   packages/server/src/server/plugins/compiler.ts (wrapCommonJsBundle, compileTarget build options)
+// and at commit 9eab3b278f7a5288f1aed5b71f2889ffc3ecde61 (v0.18.0):
+//   packages/server/src/server/plugins/compiler-build.ts (fixHermesInteropLoopBinding)
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the build runs on the devkit's own esbuild without Paseo's import-boundary plugin, metafile dependency
 // check or type walk, and esbuild errors are reported with file:line:column.
@@ -186,7 +188,7 @@ export async function compileApprox(entry: string, target: Target): Promise<Appr
   }
   const output = result.outputFiles[0]?.text;
   if (!output) throw new Error(`${target} compilation produced no output`);
-  return { bundle: wrapCommonJs(output.replaceAll("get: () => from[key]", "value: from[key]")) };
+  return { bundle: wrapCommonJs(output.replaceAll("get: () => from[key]", "get: ((k) => () => from[k])(key)")) };
 }
 
 export interface PaseoCompileResult {
