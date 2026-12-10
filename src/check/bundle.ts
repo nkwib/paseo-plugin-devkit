@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { CLIENT_CONTEXT_METHODS, ClientRules } from "./client-rules.ts";
+import { ClientRules } from "./client-rules.ts";
 import { CLIENT_HOST_MODULES, isHostClientModule, isHostServerModule, isNodeBuiltin, SDK_CLIENT_ONLY } from "./host.ts";
 
 /** Runtime `require("x")` calls left in a compiled bundle, i.e. modules the host must supply. */
@@ -203,7 +203,7 @@ export function contributionIcons(value: unknown, depth = 0): string[] {
 }
 
 /**
- * Evaluates a client bundle in Node with the host's module list enforced, records every `add*` call of the
+ * Evaluates a client bundle in Node with the host's module list enforced, records every registration call of the
  * contribution and checks it against the app's registration rules. React Native and SDK client modules are
  * stubs; react and zod are real when installed. A module outside the host list throws the same error the app shows.
  */
@@ -224,7 +224,8 @@ export async function evaluateClientBundle(bundle: string, pluginDir: string, op
     {
       get: (_, key) => {
         if (typeof key !== "string" || !rules.has(key)) return undefined;
-        if (/^add[A-Z]/.test(key)) {
+        // An unknown add* name records a call too, so the report names it instead of a TypeError.
+        if (ClientRules.methods.has(key) || /^add[A-Z]/.test(key)) {
           return (...args: unknown[]) => {
             rules.register(key, args);
             contributions.push({ method: key, contribution: args[0] });
@@ -234,7 +235,7 @@ export async function evaluateClientBundle(bundle: string, pluginDir: string, op
         return chainStub();
       },
       // `"addFilePanel" in client` is a guard too: true only for methods the app at this version defines.
-      has: (_, key) => typeof key === "string" && (!/^add[A-Z]/.test(key) || (CLIENT_CONTEXT_METHODS.has(key) && rules.has(key))),
+      has: (_, key) => typeof key === "string" && (ClientRules.methods.has(key) ? rules.has(key) : !/^add[A-Z]/.test(key)),
     },
   );
   let setupError: string | null = null;

@@ -18,7 +18,7 @@ import { build } from "esbuild";
 import { CLIENT_HOST_MODULES, SDK_SPECIFIERS, SERVER_HOST_MODULES } from "./host.ts";
 import { describeNoResult, runChild } from "./isolate.ts";
 import { layoutMismatch } from "../compat.ts";
-import { atLeast, CLIENT_METHOD_SINCE } from "./client-rules.ts";
+import { atLeast, ClientRules } from "./client-rules.ts";
 import { which } from "../proc.ts";
 
 export type Target = "client" | "server";
@@ -121,8 +121,8 @@ export function paseoHostVersion(host: PaseoHost | null): string | undefined {
   try {
     evaluator = readFileSync(join(host.root, "packages/app/src/plugins/evaluate.ts"), "utf8");
   } catch {}
-  for (const [method, since] of CLIENT_METHOD_SINCE) {
-    if (evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
+  for (const [method, { since }] of ClientRules.methods) {
+    if (since && evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
   }
   return version;
 }

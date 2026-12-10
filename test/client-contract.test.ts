@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { evaluateClientBundle } from "../src/check/bundle.ts";
-import { ClientRules } from "../src/check/client-rules.ts";
+import { ClientRules, rulesProvenance } from "../src/check/client-rules.ts";
 import { paseoHostVersion } from "../src/check/compile.ts";
 import { checkClient, runChecks } from "../src/check/index.ts";
 import { EXAMPLE, scratch } from "./helpers.ts";
@@ -203,11 +203,14 @@ describe("which version ppd check applies", () => {
     expect(paseoHostVersion(sourceHost("0.12.0", "addFilePanel(contribution) {}"))).toBe("0.13.0-beta.1");
     expect(paseoHostVersion(sourceHost("0.12.0", "addWorkspacePanel(contribution) {}"))).toBe("0.12.0");
     expect(paseoHostVersion(sourceHost("0.14.0", "addFilePanel(contribution) {}"))).toBe("0.14.0");
+    expect(paseoHostVersion(sourceHost("0.15.4", "addSidebarView(contribution) {}\naddComposerPill(contribution) {}"))).toBe("0.16.0-beta.1");
+    expect(paseoHostVersion(sourceHost("0.15.4", "onNotificationOpen(handler) {}\naddChatFooterItem(contribution) {}"))).toBe("0.20.3");
+    expect(paseoHostVersion(sourceHost("0.19.3", "addComposerPill(contribution) {}"))).toBe("0.19.3");
     expect(paseoHostVersion(null)).toBeUndefined();
   });
 });
 
-describe("theme shape (themes/index.ts at v0.13.0, unchanged through main)", () => {
+describe("theme shape (themes/index.ts at v0.13.0, and the optional colors of v0.16.0)", () => {
   const theme = (patch: Record<string, unknown> = {}) => ({
     id: "midnight",
     name: "Midnight",
@@ -267,10 +270,321 @@ describe("theme shape (themes/index.ts at v0.13.0, unchanged through main)", () 
     expect(errors("0.14.0", ["addTheme", theme({ colors: { ...theme().colors, accent: undefined } })])).toEqual([]);
   });
 
+  it("takes the sidebar and surface colors from 0.16.0, not in its betas", () => {
+    const colors = { ...theme().colors, sidebar: "#111", sidebarHover: "#222222", sidebarSelected: "#33333380", surface3: "#444", surface4: "#555", foregroundExtraMuted: undefined };
+    expect(errors("0.16.0", ["addTheme", theme({ colors })])).toEqual([]);
+    expect(errors("0.16.0-beta.2", ["addTheme", theme({ colors })])).toEqual([
+      "Theme midnight has colors the app does not accept: sidebar, sidebarHover, sidebarSelected, surface3, surface4, foregroundExtraMuted",
+    ]);
+    expect(errors("0.20.3", ["addTheme", theme({ colors: { ...theme().colors, sidebar: "grey", surface4: null } })])).toEqual([
+      "Theme midnight has colors that are not hex colors (#rgb, #rrggbb or #rrggbbaa): sidebar, surface4",
+    ]);
+    expect(errors("0.20.3", ["addTheme", theme({ colors: undefined })])).toEqual([
+      "Theme midnight has no colors: expected background, foreground, raised, control, border, mutedForeground, ring and the optional accent, sidebar, sidebarHover, sidebarSelected, surface3, surface4, foregroundExtraMuted",
+    ]);
+  });
+
   it("reports a key the strict schema refuses, and still reports duplicate ids", () => {
     expect(errors("0.14.0", ["addTheme", theme({ swatch: "#000000" })])).toEqual([
       "Theme midnight has keys the app does not accept: swatch",
     ]);
     expect(errors("0.14.0", ["addTheme", theme()], ["addTheme", theme()])).toEqual(["Duplicate theme: midnight"]);
+  });
+});
+
+describe("rules provenance", () => {
+  it("names the release each band of rules was read from", () => {
+    expect(rulesProvenance("0.12.0")).toBe("checked as Paseo 0.12.0, rules copied from the 0.11.2 and 0.12.0 release");
+    expect(rulesProvenance("0.15.4")).toBe("checked as Paseo 0.15.4, rules copied from 0.13.0 and confirmed through 0.15.4");
+    expect(rulesProvenance("0.16.0-beta.1")).toBe("checked as Paseo 0.16.0-beta.1, rules read from 0.20.3");
+    expect(rulesProvenance("0.20.3")).toBe("checked as Paseo 0.20.3, rules read from 0.20.3");
+    expect(rulesProvenance("0.21.0")).toBe("checked as Paseo 0.21.0, rules read from 0.20.3; newer rules unchecked");
+  });
+});
+
+describe("client methods added after 0.15.4 (evaluate.ts at v0.20.3)", () => {
+  const action = (patch: Record<string, unknown> = {}) => ({ id: "list.next", title: "Next", context: "workspace", run: Component, ...patch });
+  const keybinding = (patch: Record<string, unknown> = {}) => ({ action: "list.next", combo: "Cmd+J", ...patch });
+
+  it.each([
+    ["addComposerItem", "0.15.4", "0.16.0-beta.1", "0.16.0", "{ id: 'item', Component: function () {} }"],
+    ["addNewWorkspaceItem", "0.15.4", "0.16.0-beta.1", "0.16.0", "{ id: 'item', Component: function () {} }"],
+    ["addSidebarView", "0.15.4", "0.16.0-beta.1", "0.16.0", "{ id: 'view', title: 'View', Component: function () {} }"],
+    ["addWorkspaceRowBadgeItem", "0.16.0-beta.2", "0.16.0", "0.16.0", "{ id: 'badge', title: 'Badge', icon: 'FileText', Component: function () {} }"],
+    ["onNotificationOpen", "0.17.6", "0.18.0", "0.18.0", "function () {}"],
+    ["addComposerPillItem", "0.19.3", "0.20.0", "0.20.0", "{ id: 'pill', title: 'Pill', Component: function () {} }"],
+    ["addAction", "0.19.3", "0.20.0", "0.20.0", "{ id: 'list.next', title: 'Next', context: 'global' }"],
+    ["addKeybinding", "0.19.3", "0.20.0", "0.20.0", "{ action: 'list.next', combo: 'Cmd+J' }"],
+    ["addChatFooterItem", "0.20.2", "0.20.3", "0.20.3", "{ id: 'footer', Component: function () {} }"],
+  ])("%s is absent on %s and present from %s", async (method, below, since, added, arg) => {
+    expect([new ClientRules(icons, below).has(method), new ClientRules(icons, since).has(method)]).toEqual([false, true]);
+    const call = `client.${method}(${arg})`;
+    const unguarded = await evaluateClientBundle(bundle(call), EXAMPLE, { paseoVersion: below, icons });
+    expect(unguarded).toMatchObject({ setupError: null, contributions: [] });
+    expect(unguarded.contractErrors).toEqual([expect.stringContaining(`Paseo ${below} has no client.${method} (added in ${added}), and the contribution threw: `)]);
+    const guards = `if (typeof client.${method} === "function") ${call}; if ("${method}" in client) ${call}`;
+    expect(await evaluateClientBundle(bundle(guards), EXAMPLE, { paseoVersion: below, icons })).toMatchObject({ setupError: null, contractErrors: [], contributions: [] });
+    const setup = method === "addKeybinding" ? "client.addAction({ id: 'list.next', title: 'Next', context: 'global' }); " : "";
+    const present = await evaluateClientBundle(bundle(`${setup}if ("${method}" in client) ${call}`), EXAMPLE, { paseoVersion: since, icons });
+    expect(present).toMatchObject({ setupError: null, contractErrors: [] });
+    expect(present.contributions.map((entry) => entry.method).at(-1)).toBe(method);
+  });
+
+  it("still reports an add* name the app does not define", () => {
+    expect(errors("0.20.3", ["addSidebarWidget", { id: "w" }])).toEqual(["client.addSidebarWidget is not part of the app's plugin client context (calling it throws)"]);
+  });
+
+  it("checks composer items, New workspace items and chat footer items", () => {
+    expect(errors("0.20.3", ["addComposerItem", { id: "c", Component }], ["addNewWorkspaceItem", { id: "n", Component }], ["addChatFooterItem", { id: "f", Component }])).toEqual([]);
+    expect(
+      errors(
+        "0.20.3",
+        ["addComposerItem", { id: "Bad", Component }],
+        ["addComposerItem", { id: "c", Component: "x" }],
+        ["addComposerItem", { id: "c", Component }],
+        ["addNewWorkspaceItem", { id: "Bad", Component }],
+        ["addNewWorkspaceItem", { id: "n", Component: {} }],
+        ["addNewWorkspaceItem", { id: "n", Component }],
+        ["addChatFooterItem", { id: "Bad", Component }],
+        ["addChatFooterItem", { id: "f" }],
+        ["addChatFooterItem", { id: "f", Component }],
+      ),
+    ).toEqual([
+      "Invalid composer item id: Bad",
+      "Composer item c is not a component",
+      "Duplicate composer item: c",
+      "Invalid New workspace item id: Bad",
+      "New workspace item n is not a component",
+      "Duplicate New workspace item: n",
+      "Invalid chat footer item id: Bad",
+      "Chat footer item f is not a component",
+      "Duplicate chat footer item: f",
+    ]);
+  });
+
+  it("checks sidebar views, with the SDK's message for a blank title", () => {
+    expect(errors("0.16.0-beta.1", ["addSidebarView", { id: "v", title: message, description: 1, Component }])).toEqual([]);
+    expect(
+      errors(
+        "0.20.3",
+        ["addSidebarView", { id: "Bad", title: "V", Component }],
+        ["addSidebarView", { id: "v", title: " ", Component: null }],
+        ["addSidebarView", { id: "v", title: "V", Component }],
+      ),
+    ).toEqual([
+      "Invalid sidebar view id: Bad",
+      "Sidebar view v is not a component",
+      "Plugin label must be a non-empty string or a translation message",
+      "Duplicate sidebar view: v",
+    ]);
+  });
+
+  it("checks workspace row badge items", () => {
+    expect(errors("0.16.0", ["addWorkspaceRowBadgeItem", { id: "b", title: "B", icon: { svg: "<svg></svg>" }, Component }])).toEqual([]);
+    expect(
+      errors(
+        "0.20.3",
+        ["addWorkspaceRowBadgeItem", { id: "Bad", title: "B", icon: "FileText", Component }],
+        ["addWorkspaceRowBadgeItem", { id: "b", title: " ", icon: "Nope", Component: 1 }],
+        ["addWorkspaceRowBadgeItem", { id: "b", title: 1, icon: undefined, Component }],
+      ),
+    ).toEqual([
+      "Invalid workspace row badge item id: Bad",
+      "Workspace row badge item b has no title",
+      'Workspace row badge item b has an invalid icon: unknown Lucide icon "Nope"',
+      "Workspace row badge item b is not a component",
+      "Duplicate workspace row badge item: b",
+      "Plugin label must be a non-empty string or a translation message",
+      "Workspace row badge item b has an invalid icon: expected a Lucide icon name, { svg }, or a component",
+    ]);
+  });
+
+  it("takes only a function for onNotificationOpen", () => {
+    const rules = new ClientRules(icons, "0.18.0");
+    rules.register("onNotificationOpen", [Component]);
+    rules.register("onNotificationOpen", [{ handler: Component }]);
+    expect(rules.errors).toEqual(["onNotificationOpen takes a callback function"]);
+  });
+
+  it("checks composer pill items", () => {
+    expect(errors("0.20.0", ["addComposerPillItem", { id: "p", title: message, Component }])).toEqual([]);
+    expect(
+      errors(
+        "0.20.0",
+        ["addComposerPillItem", { id: "Bad", title: "P", Component }],
+        ["addComposerPillItem", { id: "p", title: "", Component: "x" }],
+        ["addComposerPillItem", { id: "p", title: null, Component }],
+      ),
+    ).toEqual([
+      "Invalid composer pill item id: Bad",
+      "Composer pill item p has no title",
+      "Composer pill item p is not a component",
+      "Duplicate composer pill item: p",
+      "Plugin label must be a non-empty string or a translation message",
+    ]);
+  });
+
+  it("checks actions, with dotted ids, an optional run and an optional icon", () => {
+    expect(
+      errors(
+        "0.20.0",
+        ["addAction", action()],
+        ["addAction", { id: "open-1.a.-", title: message, context: "global", icon: Component }],
+        ["addAction", { id: " a.1 ", title: "A", context: "agent", icon: "FileText" }],
+      ),
+    ).toEqual([]);
+    expect(
+      errors(
+        "0.20.0",
+        ["addAction", action({ id: "List.next" })],
+        ["addAction", action({ id: "list." })],
+        ["addAction", action({ id: "a..b" })],
+        ["addAction", action({ id: 7 })],
+        ["addAction", action()],
+        ["addAction", action()],
+        ["addAction", action({ id: "b", title: " ", context: "panel", run: "go", icon: "Nope" })],
+        ["addAction", action({ id: "c", title: {} })],
+      ),
+    ).toEqual([
+      'Invalid action id: List.next (expected a lowercase id like "list.next")',
+      'Invalid action id: list. (expected a lowercase id like "list.next")',
+      'Invalid action id: a..b (expected a lowercase id like "list.next")',
+      'Invalid action id: 7 (expected a lowercase id like "list.next")',
+      "Duplicate action: list.next",
+      "Action b has no title",
+      "Action b has invalid context",
+      "Action b run must be a function",
+      'Action b has an invalid icon: unknown Lucide icon "Nope"',
+      "Plugin label must be a non-empty string or a translation message",
+    ]);
+  });
+
+  it("binds only actions added earlier, each binding with its own id", () => {
+    expect(errors("0.20.0", ["addAction", action()], ["addKeybinding", keybinding()], ["addKeybinding", keybinding({ id: "list.next-alt", combo: " Cmd+Shift+J " })])).toEqual([]);
+    expect(
+      errors(
+        "0.20.0",
+        ["addKeybinding", keybinding()],
+        ["addAction", action()],
+        ["addKeybinding", keybinding({ action: "list.prev" })],
+        ["addKeybinding", keybinding({ action: 1 })],
+        ["addKeybinding", keybinding({ action: " list.next " })],
+        ["addKeybinding", keybinding()],
+        ["addKeybinding", keybinding({ id: "alt" })],
+        ["addKeybinding", keybinding({ id: "alt" })],
+        ["addKeybinding", keybinding({ id: "Alt" })],
+      ),
+    ).toEqual([
+      'Unknown action "list.next": add it with client.addAction first',
+      'Unknown action "list.prev": add it with client.addAction first',
+      'Unknown action "1": add it with client.addAction first',
+      `Keybinding for list.next needs its own id: the action's first keybinding already uses "list.next"`,
+      "Duplicate keybinding: alt",
+      'Invalid keybinding id: Alt (expected a lowercase id like "list.next")',
+    ]);
+  });
+
+  it("gives an explicit keybinding id and an action's default binding one namespace", () => {
+    expect(
+      errors(
+        "0.20.0",
+        ["addAction", action({ id: "x" })],
+        ["addAction", action()],
+        ["addKeybinding", keybinding({ id: "x" })],
+        ["addKeybinding", keybinding({ action: "x" })],
+      ),
+    ).toEqual([`Keybinding for x needs its own id: the action's first keybinding already uses "x"`]);
+  });
+
+  it.each(["Cmd+J", "Mod+Shift+?", "Ctrl+Alt+F12", "Cmd+K Cmd+S", "Escape", "Shift+Shift+Space", "Digit", "Cmd+\\", "Cmd+toString", "constructor"])(
+    "accepts the combo %j, as the app's parseChordString does",
+    (combo) => {
+      expect(errors("0.20.0", ["addAction", action()], ["addKeybinding", keybinding({ combo })])).toEqual([]);
+    },
+  );
+
+  it.each(["", " ", "Cmd+j", "Cmd", "Cmd+", "Cmd++", "Cmd+J+K", "Cmd+K  Cmd+S", "Command+J", "cmd+J", "F13", "Plus", 5, undefined])(
+    "rejects the combo %j with the app's message",
+    (combo) => {
+      expect(errors("0.20.0", ["addAction", action()], ["addKeybinding", keybinding({ combo })])).toEqual([`Invalid combo for keybinding list.next: ${String(combo)}`]);
+    },
+  );
+
+  it("takes only a scope in when", () => {
+    expect(
+      errors(
+        "0.20.0",
+        ["addAction", action()],
+        ["addKeybinding", keybinding({ id: "a", when: {} })],
+        ["addKeybinding", keybinding({ id: "b", when: [] })],
+        ["addKeybinding", keybinding({ id: "c", when: { scope: "list.view" } })],
+      ),
+    ).toEqual([]);
+    expect(
+      errors(
+        "0.20.0",
+        ["addAction", action()],
+        ["addKeybinding", keybinding({ id: "a", when: { scope: "list", focus: true } })],
+        ["addKeybinding", keybinding({ id: "b", when: "list" })],
+        ["addKeybinding", keybinding({ id: "c", when: null })],
+        ["addKeybinding", keybinding({ id: "d", when: { scope: "List" } })],
+      ),
+    ).toEqual([
+      "Keybinding a: when supports only scope",
+      "Keybinding b: when supports only scope",
+      "Keybinding c: when supports only scope",
+      'Invalid keybinding d scope: List (expected a lowercase id like "list.next")',
+    ]);
+  });
+
+  it("runs Command Center action items from 0.20.0, which take nothing else", () => {
+    expect(errors("0.20.0", ["addAction", action()], ["addCommandCenterItem", { id: "next", action: "list.next", keywords: ["n"] }])).toEqual([]);
+    expect(
+      errors(
+        "0.20.0",
+        ["addCommandCenterItem", { id: "early", action: "list.next" }],
+        ["addAction", action()],
+        ["addCommandCenterItem", { id: "loose", action: undefined }],
+        ["addCommandCenterItem", { id: "titled", action: "list.next", title: undefined }],
+        ["addCommandCenterItem", { id: "select", action: "list.next", onSelect: Component }],
+      ),
+    ).toEqual([
+      'Unknown action "list.next": add it with client.addAction first',
+      'Unknown action "undefined": add it with client.addAction first',
+      "Command Center item titled runs an action, so it takes its title, icon and context from the action and has no onSelect",
+      "Command Center item select runs an action, so it takes its title, icon and context from the action and has no onSelect",
+    ]);
+    expect(errors("0.19.3", ["addCommandCenterItem", { id: "next", action: "list.next" }])).toEqual([
+      "Plugin label must be a non-empty string or a translation message",
+      "Command Center item next has an invalid icon: expected a Lucide icon name, { svg }, or a component",
+      "Command Center item next has invalid context",
+      "Command Center item next has no callback",
+    ]);
+  });
+
+  it("checks panel minWidth, params and identity from 0.20.0", () => {
+    const panel = (id: string, patch: Record<string, unknown> = {}) => ({ id, title: "P", icon: "FileText", Component, ...patch });
+    const fields = { minWidth: 320, params: { safeParse: Component }, identity: Component };
+    expect(errors("0.20.0", ["addWorkspacePanel", panel("w", fields)], ["addAgentPanel", panel("a", fields)], ["addFilePanel", filePanel({ minWidth: 0.5 })])).toEqual([]);
+    const calls: [string, Record<string, unknown>][] = [
+      ["addWorkspacePanel", panel("zero", { minWidth: 0 })],
+      ["addWorkspacePanel", panel("inf", { minWidth: Infinity })],
+      ["addAgentPanel", panel("text", { minWidth: "320" })],
+      ["addWorkspacePanel", panel("nil", { params: null, identity: null })],
+      ["addAgentPanel", panel("shape", { params: { parse: Component }, identity: "id", minWidth: -1 })],
+      ["addFilePanel", filePanel({ minWidth: Number.NaN })],
+    ];
+    expect(errors("0.20.0", ...calls)).toEqual([
+      "Workspace panel zero minWidth must be a positive finite number",
+      "Workspace panel inf minWidth must be a positive finite number",
+      "Workspace panel text minWidth must be a positive finite number",
+      "Workspace panel nil has invalid params schema",
+      "Workspace panel nil has invalid identity function",
+      "Workspace panel shape has invalid params schema",
+      "Workspace panel shape has invalid identity function",
+      "Workspace panel shape minWidth must be a positive finite number",
+      "File panel pdf minWidth must be a positive finite number",
+    ]);
+    expect(errors("0.19.3", ...calls)).toEqual([]);
   });
 });
