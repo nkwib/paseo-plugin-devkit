@@ -8,7 +8,7 @@ export default function contribute(server: PluginServerContext) {
     if (next.status === "ready") console.log(`alert settings saved: ${JSON.stringify(next.values)}`);
   });
 
-  const stopListening = server.on("agent.turn_ended", async (event) => {
+  const stopListening = server.addHook("agent.turn.after", async (event) => {
     const current = await settings.read();
     if (current.status !== "ready" || !current.values.enabled) return;
     if (current.values.turns === "failed" && event.outcome.kind === "completed") return;

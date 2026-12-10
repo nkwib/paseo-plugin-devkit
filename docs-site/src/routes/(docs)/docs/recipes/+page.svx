@@ -15,12 +15,12 @@ that is checked: pages read it from the repository at build time.
 </p>
 
 - **[Timeline renderer](/docs/recipes/timeline-renderer)**: a card under every agent turn that used tools, and a
-  screen listing all turns. Uses `server.on("agent.turn_ended")`, `timeline.append`, `addTimelineRenderer`,
+  screen listing all turns. Uses `server.addHook("agent.turn.after")`, `timeline.append`, `addTimelineRenderer`,
   `addScreen` and an RPC.
 - **[Settings screen](/docs/recipes/settings)**: a settings screen whose values the server reads when a turn ends.
   Uses `defineSettings`, `registerSettings`, `useSettings`, `addSettingsScreen` and `addCommandCenterItem`.
 - **[Server hooks](/docs/recipes/server-hooks)**: an MCP server injected into every new agent, and a log line for
-  every finished turn. Uses `server.before("agent.create")` and `server.on("agent.turn_ended")`.
+  every finished turn. Uses `server.addHook` with `agent.create.before` and `agent.turn.after`.
 
 The timeline renderer is the `agent-hook` template of `ppd create`, which the devkit's own tests create, check and
 run. The other two live in
