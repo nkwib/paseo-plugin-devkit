@@ -34,7 +34,7 @@ npx ppd dev                                                       # install, rel
 npx ppd daemon down
 ```
 
-`--template agent-hook` gives an `agent.turn.after` hook with a timeline card instead (needs Paseo 0.15 or later); start its daemon with `--fake-agent`. Inside the plugin, `npx ppd` runs the devkit that `create` added as a devDependency. Outside a project, always write `npx --package paseo-plugin-devkit ppd ...`: the npm name `ppd` belongs to an unrelated package.
+`--template agent-hook` gives an `agent.turn.after` hook with a timeline card instead (needs Paseo 0.16 or later); start its daemon with `--fake-agent`. Inside the plugin, `npx ppd` runs the devkit that `create` added as a devDependency. Outside a project, always write `npx --package paseo-plugin-devkit ppd ...`: the npm name `ppd` belongs to an unrelated package.
 
 `ppd create` runs `paseo plugin init` (SDK versions matching your Paseo) and adds what init leaves out: tsconfig `node` types, an `@types/node` ~22 pin, `.gitignore`, vitest, `npm run check`, a README. The result passes `ppd check` and installs as is. The devkit dependency is the npm release that created the plugin (`^0.1.0`); pass `--devkit file:/path/to/clone` for a local checkout.
 
@@ -124,7 +124,7 @@ Every command has `ppd <command> --help`.
 
 | Command | What it does |
 | --- | --- |
-| `ppd create <dir>` | New plugin that passes `ppd check` and installs as is. `--template panel` (default: workspace panel, Command Center item, one RPC) or `agent-hook` (`server.addHook("agent.turn.after")` appends a timeline card; client renderer and a screen it opens; needs Paseo 0.15 or later). Wraps `paseo plugin init`, built-in base without it (`--no-init`). `--id`, `--name`, `--devkit`. |
+| `ppd create <dir>` | New plugin that passes `ppd check` and installs as is. `--template panel` (default: workspace panel, Command Center item, one RPC) or `agent-hook` (`server.addHook("agent.turn.after")` appends a timeline card; client renderer and a screen it opens; needs Paseo 0.16 or later). Wraps `paseo plugin init`, built-in base without it (`--no-init`). `--id`, `--name`, `--devkit`. |
 | `ppd doctor` | Node, Paseo CLI and version, web UI build, check compiler (app or checkout), browser, Hermes, adb, Xcode, gh, disk, running dev daemons. |
 | `ppd daemon up` | Detached daemon in a fresh home under `$TMPDIR` on a free port (7800-7899): plugins and web UI on; relay, agent tools, provider usage and speech off. `--workspace DIR`, `--port`, `--name`, `--caffeinate`, `--fake-agent` (installs the scripted provider below). |
 | `ppd daemon down` / `status` | Stops the daemon and removes its home / shows it with installed plugins. |
@@ -143,10 +143,10 @@ Every command has `ppd <command> --help`.
 
 | Check | How |
 | --- | --- |
-| Compile | Paseo's own `compilePlugin`, from the installed app or `PASEO_SOURCE`; an esbuild replica (labeled `APPROXIMATION`) only when neither is found. Compile errors carry file:line:col. |
+| Compile | Paseo's own `compilePlugin`, from the installed app or `PASEO_SOURCE`; an esbuild replica (labeled `APPROXIMATION`) with the build options of the checked release only when neither is found; on 0.20.3 its client bundle matches the app's byte for byte. Compile errors carry file:line:col. |
 | Client modules | Bundle requires only host-provided modules; no gesture handler, reanimated, safe-area or Lucide imports. |
-| Server bundle | Requires only host modules and Node built-ins; evaluated in a child process (Paseo's evaluator inside the 120 s compile step with the app or a checkout, a replica with a 30 s limit on the approximation); registered RPCs listed; the returned cleanup is called and handles it leaves open (servers, timers) are warnings. A `process.exit` or a hang fails. |
-| Client eval | Factory runs in a child process against stub host modules, with the registration rules of the checked Paseo version (the app's or checkout's; without either, the oldest release that `requirements.app`, else `requirements.paseo`, admits): ids, contexts, labels, callbacks, duplicates, icons, file panel selectors, cleanup. A method that version lacks is undefined, as in the app. Any violation fails, because the app then drops the whole client. When the range admits an older release whose rules reject the client, that is a warning. |
+| Server bundle | Requires only host modules and Node built-ins; evaluated in a child process (Paseo's evaluator inside the 120 s compile step with the app or a checkout, a replica with a 30 s limit on the approximation); registered RPCs listed; the returned cleanup is called and handles it leaves open (servers, timers) are warnings. A `process.exit` or a hang fails. The contribution gets the server context the daemon passes at the checked version: a member that version lacks (`server.addHook` before 0.15) is undefined, and when `requirements.paseo` admits a daemon without a member the plugin reads, that is a warning. |
+| Client eval | Factory runs in a child process against stub host modules, with the registration rules of the checked Paseo version (the app's or checkout's; without either, the oldest release that `requirements.app`, else `requirements.paseo`, admits): ids, contexts, labels, callbacks, duplicates, icons, file panel selectors, cleanup. A method or other client member that version lacks (`client.subscribe` before 0.16, `client.workspaceLayout` before 0.19) is undefined, as are names outside the client context, as in the app. Any violation fails, because the app then drops the whole client. When the range admits an older release whose rules reject the client, that is a warning. |
 | Hermes | No class syntax; `hermesc` parse and a smoke run in the Hermes VM when the binaries are found. |
 | Icons | Every contribution icon exists in the app's Lucide set (read from the app bundle). |
 | Size, deps, boundaries | Bundle sizes, runtime deps in `dependencies`, client/server import boundaries, `@types/node` range. |
@@ -296,7 +296,7 @@ Review a series upgrade explicitly when the supported host and its React/SDK con
 | `compiler.js`, `bundle-evaluator.js`, `manifest.js` in `Paseo.app/Contents/Resources/app.asar/node_modules/@getpaseo/server/dist/server/server/plugins` | `ppd check` (real compile and server evaluation) | `paseo-compile` fails with "could not load Paseo's plugin compiler", the expected path, and the verified and found versions. `ppd check --approx` or `PASEO_SOURCE` works around it. |
 | The icon list in the app's web bundle (`app-dist/_expo/static/js/web/*.js`): `LUCIDE_BASE_NAMES` from 0.20.0, the Lucide exports before | icon checks | `lucide-icons` warns and falls back to the plugin's own `lucide-react-native`. |
 | `@getpaseo/client` and `ws` inside `app.asar` | `agentTimeline` | the call fails naming the modules it looked for. |
-| `paseo daemon run --home`, `PASEO_HOME`, `PASEO_LISTEN` and the `config.json` keys (`daemon.tools` from 0.19.0, `daemon.mcp` before, `daemon.usage` from 0.15.0) | `ppd daemon up` | a start failure prints the daemon output and how it was started. |
+| `paseo daemon run --home`, `PASEO_HOME`, `PASEO_LISTEN` and the `config.json` keys (`daemon.mcp`, the only key that turns the Agent MCP route off, which Paseo keeps as a legacy key until after 2027-06-01; `daemon.usage` from 0.15.0) | `ppd daemon up` | a start failure prints the daemon output and how it was started. |
 | Accessible names in the web UI ("New workspace", "Open menu", "Workspace actions") and the Command Center's `command-center-input` test id | `ppd web`, `PaseoWeb` | a timeout names the label it waited for. |
 | The `@paseo:plugin-execution-approval-bypass` localStorage key (0.19.0 and later) that skips the "Allow plugin in this app?" prompt in the dev browser | `ppd web`, `PaseoWeb` | plugin clicks time out behind the prompt. |
 | Rules vendored from Paseo (client registration, manifest schema, build options) | `ppd check` without the app | drift shows up in the weekly CI job against Paseo main. |
