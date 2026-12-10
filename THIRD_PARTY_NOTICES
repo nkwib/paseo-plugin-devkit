@@ -37,6 +37,10 @@ under dist/ (for example dist/check/client-rules.js), and the notices are kept.
   src/check/bundle.ts
       packages/server/src/server/plugins/bundle-evaluator.ts
       packages/app/src/plugins/evaluate.ts
+  scripts/server-context.mjs
+      packages/server/src/server/plugins/plugin-process.ts
+      packages/plugin/src/server/contracts.ts
+      packages/plugin/src/server/notifications.ts
   src/check/imports.ts
       packages/server/src/server/plugins/compiler.ts
   src/check/host.ts

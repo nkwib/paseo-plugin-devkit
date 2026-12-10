@@ -27,7 +27,7 @@ interface CleanupReport {
 }
 
 export type WorkerResult =
-  | ({ target: "server"; handlers: string[]; registrations: string[]; evalMs: number; contractErrors: string[] } & CleanupReport)
+  | ({ target: "server"; handlers: string[]; registrations: string[]; evalMs: number; contractErrors: string[]; absent: string[] } & CleanupReport)
   | ({ target: "client"; contributions: string[]; icons: string[]; setupError: string | null; contractErrors: string[] } & CleanupReport)
   | { target: "server" | "client"; error: string };
 

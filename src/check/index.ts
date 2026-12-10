@@ -9,6 +9,7 @@ import compareVersions from "semver/functions/compare.js";
 import satisfies from "semver/functions/satisfies.js";
 import toComparators from "semver/ranges/to-comparators.js";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, formatKb, sizeReport } from "./bundle.ts";
+import { olderDaemonWarning, type OlderDaemonWarning, type ServerContract, serverContextChanges, serverContract } from "./server-rules.ts";
 import { compileApprox, CompileError, compileLikePaseo, compileWithHost, describeHost, findEntries, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion, PASEO_COMPILER, type PaseoHost, PASEO_SOURCE_MISSING } from "./compile.ts";
 import { atLeast, contractChanges, rulesProvenance } from "./client-rules.ts";
 import { VERIFIED_PASEO } from "../compat.ts";
@@ -127,6 +128,15 @@ async function olderAppRejection(bundle: string, dir: string, contract: ClientCo
   };
 }
 
+/** What the contribution does against the oldest admitted daemon's server context, when it is not the checked one. */
+async function olderDaemonEvaluation(bundle: string, dir: string, contract: ServerContract, timeoutMs: number): Promise<OlderDaemonWarning | null> {
+  const oldest = contract.oldest;
+  if (!oldest || !serverContextChanges(oldest.version, contract.version)) return null;
+  const outcome = await evaluateIsolated("server", bundle, dir, { timeoutMs, paseoVersion: oldest.version });
+  const result = outcome.ok && !("error" in outcome.result) && outcome.result.target === "server" ? outcome.result : null;
+  return result ? olderDaemonWarning(oldest, result) : null;
+}
+
 export async function runChecks(pluginDir: string, options: CheckOptions = {}): Promise<CheckResult[]> {
   const dir = resolve(pluginDir);
   const results: CheckResult[] = [];
@@ -229,9 +239,11 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
   }
 
   const lucide = hostIconNames(host, dir);
+  const daemon = serverContract(paseoHostVersion(host), dir);
   const evalTimeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
-  const [serverOutcome, clientOutcome, older] = await Promise.all([
-    serverBundle && !realEvalError && !realHandlers ? evaluateIsolated("server", serverBundle, dir, { timeoutMs: evalTimeoutMs }) : null,
+  const [serverOutcome, olderDaemon, clientOutcome, older] = await Promise.all([
+    serverBundle && !realEvalError && !realHandlers ? evaluateIsolated("server", serverBundle, dir, { timeoutMs: evalTimeoutMs, paseoVersion: daemon.version }) : null,
+    serverBundle && !realEvalError ? olderDaemonEvaluation(serverBundle, dir, daemon, evalTimeoutMs) : null,
     clientBundle ? evaluateIsolated("client", clientBundle, dir, { timeoutMs: evalTimeoutMs, icons: lucide?.names ?? null, paseoVersion: contract.version }) : null,
     clientBundle ? olderAppRejection(clientBundle, dir, contract, lucide?.names ?? null, evalTimeoutMs) : null,
   ]);
@@ -240,7 +252,8 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
       add("server-eval", "fail", `Paseo's evaluator failed on the server bundle: ${realEvalError}`);
     } else if (realHandlers) {
       const summary = `Paseo's evaluator ran the contribution in ${realEvalMs} ms; RPCs: ${realHandlers.join(", ") || "none"}`;
-      if (realCleanupWarning) add("server-eval", "warn", realCleanupWarning, [summary]);
+      if (olderDaemon) add("server-eval", "warn", olderDaemon.message, [...olderDaemon.details, ...(realCleanupWarning ? [realCleanupWarning] : []), summary]);
+      else if (realCleanupWarning) add("server-eval", "warn", realCleanupWarning, [summary]);
       else add("server-eval", "pass", summary);
     } else if (serverOutcome && !serverOutcome.ok) {
       add("server-eval", "fail", `server bundle failed to evaluate: ${serverOutcome.error}`);
@@ -251,9 +264,12 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
         realEvalMs = result.evalMs;
         if (result.contractErrors.length) add("server-eval", "fail", `Paseo would stop this plugin: ${result.contractErrors.join("; ")}`);
         else {
-          const summary = `evaluated in ${result.evalMs} ms; RPCs: ${result.handlers.join(", ") || "none"}`;
+          const summary = `evaluated in ${result.evalMs} ms; RPCs: ${result.handlers.join(", ") || "none"} (server context of Paseo ${daemon.version})`;
           const leak = cleanupWarning(result);
-          if (leak) add("server-eval", "warn", leak, [summary]);
+          // Checked as the oldest admitted daemon: what it lacks shows in this evaluation.
+          const lacking = olderDaemon ?? (daemon.oldest?.version === daemon.version ? olderDaemonWarning(daemon.oldest, result) : null);
+          if (lacking) add("server-eval", "warn", lacking.message, [...lacking.details, ...(leak ? [leak] : []), summary]);
+          else if (leak) add("server-eval", "warn", leak, [summary]);
           else add("server-eval", "pass", summary);
         }
       }

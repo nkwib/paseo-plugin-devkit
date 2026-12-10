@@ -3,15 +3,18 @@
 //   packages/app/src/plugins/evaluate.ts (client require errors)
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: host modules resolve from the plugin's own node_modules or a recording stub, and the contribution runs
-// against a recording context instead of the real host.
+// against a recording context (scripts/server-context.mjs) instead of the real host.
 //
 // Evaluating compiled plugin bundles outside Paseo: what they require, what they register, and how big they are.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { createServerContext, SERVER_MEMBERS } from "../../scripts/server-context.mjs";
+import { VERIFIED_PASEO } from "../compat.ts";
 import { ClientRules } from "./client-rules.ts";
 import { CLIENT_HOST_MODULES, isHostClientModule, isHostServerModule, isNodeBuiltin, SDK_CLIENT_ONLY } from "./host.ts";
+import { missingMemberError } from "./server-rules.ts";
 
 /** Runtime `require("x")` calls left in a compiled bundle, i.e. modules the host must supply. */
 export function bundleRequires(bundle: string): string[] {
@@ -96,36 +99,32 @@ export function evaluateFactory<T>(bundle: string, requireModule: (name: string)
 
 export type Handler = (input: unknown, context: unknown) => unknown;
 
+export interface ServerEvaluationOptions {
+  /** The daemon version whose server context the contribution gets (default: the verified release). */
+  paseoVersion?: string;
+}
+
 export interface ServerEvaluation {
   handlers: Map<string, Handler>;
+  /** Every call into the server context, as "handle" or "notifications.send". */
   registrations: string[];
   evalMs: number;
   /** Host rules the contribution broke (plugin-process.ts): it must return a cleanup function. */
   contractErrors: string[];
   /** The cleanup the contribution returned. Paseo calls it on reload, disable and shutdown. */
   cleanup: (() => unknown) | null;
+  /** The daemon version whose server context the contribution ran against. */
+  paseoVersion: string;
+  /** Members the contribution read that the daemon at `paseoVersion` lacks. */
+  absent: string[];
 }
 
 /**
- * What `server.registerSettings` returns in the host (PluginSettings): a document that reads as its schema
- * defaults, and a subscription that never fires because nothing is saved during a check.
+ * Evaluates a server bundle like Paseo's bundle evaluator and runs its contribution against a recording server
+ * context with the members the daemon at `paseoVersion` passes. Host modules come from the plugin's own
+ * node_modules (its devDependencies), like a typecheck.
  */
-export function settingsHandle(definition: unknown) {
-  let values: unknown = {};
-  try {
-    const parsed = (definition as { schema?: { parse?: (input: unknown) => unknown } } | null)?.schema?.parse?.({});
-    if (parsed && typeof parsed === "object") values = parsed;
-  } catch {
-    // Schemas without defaults for every field: the check still runs, with an empty document.
-  }
-  return { read: async () => ({ status: "ready", revision: "ppd-check", values }), subscribe: () => () => {} };
-}
-
-/**
- * Evaluates a server bundle like Paseo's bundle evaluator and runs its contribution against a recording
- * server. Host modules come from the plugin's own node_modules (its devDependencies), like a typecheck.
- */
-export function evaluateServerBundle(bundle: string, pluginDir: string, overrides: Record<string, unknown> = {}): ServerEvaluation {
+export function evaluateServerBundle(bundle: string, pluginDir: string, overrides: Record<string, unknown> = {}, options: ServerEvaluationOptions = {}): ServerEvaluation {
   const req = pluginRequire(pluginDir);
   const requireModule = (name: string) => {
     if (name in overrides) return overrides[name];
@@ -137,33 +136,34 @@ export function evaluateServerBundle(bundle: string, pluginDir: string, override
   const started = performance.now();
   const setup = evaluateFactory<(server: unknown) => unknown>(bundle, requireModule);
   const evalMs = Math.round(performance.now() - started);
+  const paseoVersion = options.paseoVersion ?? VERIFIED_PASEO;
   const handlers = new Map<string, Handler>();
   const registrations: string[] = [];
-  // server.notifications is an object, not a registrar, since 0.18.0 (#10888): packages/plugin/src/server/contracts.ts.
-  const notifications = {
-    send: async () => {
-      registrations.push("notifications.send");
-      return { status: "sent", notificationId: "ppd-check" };
+  const context = createServerContext(paseoVersion, (call, args) => {
+    registrations.push(call);
+    const [first, handler] = args as [{ name?: string } | string, Handler];
+    if (call === "handle") handlers.set(typeof first === "string" ? first : String(first?.name), handler);
+  });
+  const absent = new Set<string>();
+  const unknown = new Set<string>();
+  // The target is a plain object like the daemon's, so spreads, `in` and Object.keys see what they would there.
+  const server = new Proxy(context, {
+    get: (target, key, receiver) => {
+      if (typeof key === "string" && !(key in target)) (SERVER_MEMBERS.has(key) ? absent : unknown).add(key);
+      return Reflect.get(target, key, receiver);
     },
-  };
-  const server = new Proxy(
-    {},
-    {
-      get: (_, key) => {
-        if (key === "notifications") return notifications;
-        if (typeof key !== "string") return undefined;
-        return (first: { name?: string } | string, handler: Handler) => {
-          registrations.push(key);
-          if (key === "handle") handlers.set(typeof first === "string" ? first : String(first?.name), handler);
-          if (key === "registerSettings") return settingsHandle(first);
-          return () => {};
-        };
-      },
-    },
-  );
-  const cleanup = setup(server);
+  });
+  const evaluation = { handlers, registrations, evalMs, paseoVersion };
+  let cleanup: unknown;
+  try {
+    cleanup = setup(server);
+  } catch (error) {
+    const missing = missingMemberError(error, paseoVersion, absent, unknown);
+    if (!missing) throw error;
+    return { ...evaluation, contractErrors: [missing], cleanup: null, absent: [...absent] };
+  }
   const contractErrors = typeof cleanup === "function" ? [] : ["Plugin contribution must return a cleanup function"];
-  return { handlers, registrations, evalMs, contractErrors, cleanup: typeof cleanup === "function" ? (cleanup as () => unknown) : null };
+  return { ...evaluation, contractErrors, cleanup: typeof cleanup === "function" ? (cleanup as () => unknown) : null, absent: [...absent] };
 }
 
 export interface ClientContribution {

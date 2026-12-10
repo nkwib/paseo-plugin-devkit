@@ -2,10 +2,12 @@
 // with Paseo's own evaluator. The modules come from the installed Paseo app (app.asar, run with
 // ELECTRON_RUN_AS_NODE=1) or from a Paseo source checkout (run with that checkout's tsx):
 //   <runtime> scripts/host-compile.mjs <plugins-module-dir> <.js|.ts> <plugin-dir> <out-dir>
+// The contribution gets the server context that daemon version passes (server-context.mjs), recording its calls.
 // Writes client.js, server.js and result.json into out-dir. result.json is rewritten after every stage, so a
 // parent that kills this process on timeout still knows how far it got. Handlers are registered, never called.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createServerContext } from "./server-context.mjs";
 
 const [plugins, ext, pluginDir, outDir] = process.argv.slice(2);
 const exit = process.exit.bind(process);
@@ -53,17 +55,16 @@ if (bundles.serverBundle) writeFileSync(join(outDir, "server.js"), bundles.serve
 result.stage = "compiled";
 save();
 
-// What server.registerSettings returns in the host: a document that reads as its schema defaults, and a
-// subscription that never fires because nothing is saved during a check (src/check/bundle.ts has the same).
-function settingsHandle(definition) {
-  let values = {};
-  try {
-    const parsed = definition?.schema?.parse?.({});
-    if (parsed && typeof parsed === "object") values = parsed;
-  } catch {
-    // Schemas without defaults for every field: the check still runs, with an empty document.
+// The daemon version these modules belong to: @getpaseo/server's package.json, above the plugins directory in the
+// app bundle (dist/server/server/plugins) and in a checkout (src/server/plugins). Unknown: the newest context.
+function serverVersion() {
+  for (let dir = plugins; dir !== dirname(dir); dir = dirname(dir)) {
+    try {
+      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+      if (pkg.name === "@getpaseo/server") return pkg.version;
+    } catch {}
   }
-  return { read: async () => ({ status: "ready", revision: "ppd-check", values }), subscribe: () => () => {} };
+  return undefined;
 }
 
 if (bundles.serverBundle) {
@@ -76,29 +77,10 @@ if (bundles.serverBundle) {
     const started = performance.now();
     const setup = host.evaluateBundle(bundles.serverBundle);
     result.evalMs = Math.round(performance.now() - started);
-    const noop = () => {};
-    // server.notifications is an object, not a registrar, since 0.18.0 (#10888): packages/plugin/src/server/contracts.ts.
-    const notifications = {
-      send: async () => {
-        result.registrations.push("notifications.send");
-        return { status: "sent", notificationId: "ppd-check" };
-      },
-    };
-    const server = new Proxy(
-      {},
-      {
-        get: (_, key) => {
-          if (key === "notifications") return notifications;
-          if (typeof key !== "string") return undefined;
-          return (first) => {
-            result.registrations.push(key);
-            if (key === "handle") result.handlers.push(typeof first === "string" ? first : String(first?.name));
-            if (key === "registerSettings") return settingsHandle(first);
-            return noop;
-          };
-        },
-      },
-    );
+    const server = createServerContext(serverVersion(), (call, [first]) => {
+      result.registrations.push(call);
+      if (call === "handle") result.handlers.push(typeof first === "string" ? first : String(first?.name));
+    });
     const cleanup = setup(server);
     result.returnsCleanup = typeof cleanup === "function";
     if (result.returnsCleanup) {
