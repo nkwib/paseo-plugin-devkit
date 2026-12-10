@@ -1,9 +1,9 @@
-import type { PluginLifecycleEvents } from "@getpaseo/plugin/server";
+import type { PluginHookEvents } from "@getpaseo/plugin/server";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import type { TurnSummary } from "../shared/turn-summary";
 
-type TurnEndedEvent = PluginLifecycleEvents["agent.turn_ended"];
-/** The fields of an `agent.turn_ended` event that a summary reads. */
+type TurnEndedEvent = PluginHookEvents["agent.turn.after"];
+/** The fields of an `agent.turn.after` event that a summary reads. */
 export type TurnEnd = Pick<TurnEndedEvent, "turnId" | "outcome"> & { agent: Pick<TurnEndedEvent["agent"], "id"> };
 
 /** The timeline tail spans earlier turns: the turn that just ended starts after the last user message. */

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runChecks } from "../src/check/index.ts";
@@ -46,15 +46,25 @@ describe("ppd create", () => {
     expect(existsSync(join(dir, "client/hello-panel.tsx"))).toBe(true);
   });
 
-  it("the agent-hook template listens to turn_ended, renders a card and pins the SDK type packages", async () => {
+  it("the agent-hook template hooks agent.turn.after, renders a card and pins the SDK type packages", async () => {
     const dir = join(scratch("ppd-create-"), "hook");
     await createPlugin(dir, { template: "agent-hook", paseo: null, devkit: "file:../devkit" });
-    expect(readFileSync(join(dir, "index.server.ts"), "utf8")).toContain('server.on("agent.turn_ended"');
+    expect(readFileSync(join(dir, "index.server.ts"), "utf8")).toContain('server.addHook("agent.turn.after"');
     expect(readFileSync(join(dir, "client/summary-card.tsx"), "utf8")).toContain("client.openScreen(");
     const deps = json(join(dir, "package.json")).devDependencies;
     expect(deps["@getpaseo/client"]).toBe(deps["@getpaseo/plugin"]);
     expect(deps["@getpaseo/protocol"]).toBe(deps["@getpaseo/plugin"]);
     expect(deps["paseo-plugin-devkit"]).toBe("file:../devkit");
+  });
+
+  it("refuses the agent-hook template on a Paseo without addHook, before writing anything", async () => {
+    const root = scratch("ppd-create-");
+    const paseo = join(root, "paseo");
+    writeFileSync(paseo, "#!/bin/sh\necho 0.14.0\n");
+    chmodSync(paseo, 0o755);
+    const dir = join(root, "hook");
+    await expect(createPlugin(dir, { template: "agent-hook", paseo })).rejects.toThrow(/needs Paseo 0\.15\.0 or later.*found 0\.14\.0.*update Paseo/);
+    expect(existsSync(dir)).toBe(false);
   });
 
   it.skipIf(!hasPaseo)("wraps paseo plugin init when the CLI has it", async () => {

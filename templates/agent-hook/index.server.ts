@@ -20,7 +20,7 @@ async function turnTimeline(paseo: PluginHandlerContext["paseo"], agentId: strin
 export default function contribute(server: PluginServerContext) {
   const byAgent = new Map<string, TurnSummary[]>();
 
-  const stopListening = server.on("agent.turn_ended", async (event, { paseo }) => {
+  const stopListening = server.addHook("agent.turn.after", async (event, { paseo }) => {
     const summary = summarizeTurn(event, await turnTimeline(paseo, event.agent.id));
     if (summary.toolCalls === 0) return; // plain chat turns get no card
     const kept = [...(byAgent.get(summary.agentId) ?? []), summary].slice(-KEEP_PER_AGENT);
