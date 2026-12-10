@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
@@ -6,8 +7,8 @@ import { compileLikePaseo, findPaseoApp, findPaseoSource } from "../src/check/co
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
 import { manifestFindings } from "../src/check/manifest.ts";
-import { appIconNames, parseBundleIconNames, parseLucideNames, staticIconNames } from "../src/check/lucide.ts";
-import { EXAMPLE, FIXTURES } from "./helpers.ts";
+import { APP_WEB_BUNDLES, appIconNames, parseBaseNames, parseBundleIconNames, parseLucideNames, SOURCE_ICON_NAMES, sourceIconNames, staticIconNames } from "../src/check/lucide.ts";
+import { EXAMPLE, FIXTURES, scratch } from "./helpers.ts";
 
 const GOOD = EXAMPLE;
 const BAD = join(FIXTURES, "bad-plugin");
@@ -144,12 +145,43 @@ describe("Lucide names", () => {
     expect([...parseBundleIconNames(bundle)].sort()).toEqual(["AArrowDown", "ArrowLeft"]);
   });
 
+  it("expands Paseo's LUCIDE_BASE_NAMES list into N, NIcon and LucideN", () => {
+    const names = parseBaseNames('export const LUCIDE_BASE_NAMES =\n  "AArrowDown Hand";\n')!;
+    expect([...names].sort()).toEqual(["AArrowDown", "AArrowDownIcon", "Hand", "HandIcon", "LucideAArrowDown", "LucideHand"]);
+    expect(parseBaseNames('Object.defineProperty(f,"AArrowDown",{enumerable:!0})')).toBeNull();
+  });
+
+  it("prefers the app's LUCIDE_BASE_NAMES chunk and falls back to the exports of any chunk", () => {
+    const exportsChunk = '__d(function(g,r,i,a,m,e,d){Object.defineProperty(f,"AArrowDown",{enumerable:!0,get:function(){return g.default}}),Object.defineProperty(f,"LucideProvider",{enumerable:!0,get:function(){return b.default}})},1);';
+    const before = scratch("ppd-icons-");
+    mkdirSync(join(before, APP_WEB_BUNDLES), { recursive: true });
+    writeFileSync(join(before, APP_WEB_BUNDLES, "index-1.js"), exportsChunk);
+    expect(appIconNames(before)!.names.has("AArrowDown")).toBe(true);
+    const after = scratch("ppd-icons-");
+    mkdirSync(join(after, APP_WEB_BUNDLES), { recursive: true });
+    writeFileSync(join(after, APP_WEB_BUNDLES, "catalog-1.js"), exportsChunk);
+    writeFileSync(join(after, APP_WEB_BUNDLES, "index-1.js"), 'Object.defineProperty(e,"LUCIDE_BASE_NAMES",{enumerable:!0,get:function(){return o}});const o="AArrowDown Hand"');
+    const icons = appIconNames(after)!;
+    expect(icons.source).toMatch(/index-1\.js$/);
+    expect(icons.names.has("LucideHand")).toBe(true);
+    expect(icons.names.has("LucideProvider")).toBe(false);
+  });
+
+  it("reads names.ts from a Paseo checkout at 0.20.0 or later", () => {
+    const root = scratch("ppd-src-");
+    mkdirSync(join(root, SOURCE_ICON_NAMES, ".."), { recursive: true });
+    writeFileSync(join(root, SOURCE_ICON_NAMES), 'export const LUCIDE_BASE_NAMES =\n  "AArrowDown Hand";\n');
+    expect(sourceIconNames(root)).toMatchObject({ source: join(root, SOURCE_ICON_NAMES) });
+    expect(sourceIconNames(root)!.names.has("HandIcon")).toBe(true);
+    expect(sourceIconNames(scratch("ppd-src-"))).toBeNull();
+  });
+
   it.skipIf(!PASEO_APP)("reads the installed app's icon set", () => {
     const icons = appIconNames(PASEO_APP!.resources)!;
     expect(icons.names.size).toBeGreaterThan(5000);
     expect(icons.names.has("Hand")).toBe(true);
     expect(icons.names.has("HandWave")).toBe(false);
-    expect(icons.names.has("Icon")).toBe(false);
+    for (const notIcon of ["Icon", "createLucideIcon", "LucideProvider", "useLucideContext"]) expect(icons.names.has(notIcon)).toBe(false);
   });
 
   it("finds icon literals in client source", () => {

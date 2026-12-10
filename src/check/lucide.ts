@@ -56,22 +56,54 @@ export function parseBundleIconNames(bundle: string): Set<string> {
   return names;
 }
 
+/**
+ * Since 0.20.0 (#12155) the app accepts exactly the names in LUCIDE_BASE_NAMES, each base name N standing for N,
+ * `${N}Icon` and `Lucide${N}` (packages/app/src/plugins/lucide-catalog/index.ts and names.ts). The list is one
+ * space-separated string literal, in names.ts and in the app's eager web chunk alike.
+ */
+export function parseBaseNames(text: string): Set<string> | null {
+  const list = /"(AArrowDown(?: [A-Z][A-Za-z0-9]*)+)"/.exec(text)?.[1];
+  if (!list) return null;
+  return new Set(list.split(" ").flatMap((name) => [name, `${name}Icon`, `Lucide${name}`]));
+}
+
 /** Where the app's web bundle lives, relative to Contents/Resources (Paseo 0.11.4). */
 export const APP_WEB_BUNDLES = "app-dist/_expo/static/js/web";
 
-/** The exact icon set of an installed Paseo app, read from its web bundle (app-dist). Null when not found. */
+/** Where a Paseo checkout keeps the icon list the app accepts (Paseo 0.20.0). */
+export const SOURCE_ICON_NAMES = "packages/app/src/plugins/lucide-catalog/names.ts";
+
+/**
+ * The exact icon set of an installed Paseo app, read from its web bundle (app-dist): LUCIDE_BASE_NAMES from 0.20.0,
+ * before that the lucide-react-native exports, which 0.20.0 moved from `index-*.js` to a lazy `catalog-*.js` chunk.
+ * Null when not found.
+ */
 export function appIconNames(resources: string): { names: Set<string>; source: string } | null {
   const dir = join(resources, APP_WEB_BUNDLES);
   if (!existsSync(dir)) return null;
-  for (const file of readdirSync(dir).filter((name) => /^index-.*\.js$/.test(name))) {
-    const names = parseBundleIconNames(readFileSync(join(dir, file), "utf8"));
-    if (names.size) return { names, source: join(dir, file) };
+  let exports: { names: Set<string>; source: string } | null = null;
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".js"))) {
+    const source = join(dir, file);
+    const bundle = readFileSync(source, "utf8");
+    const names = parseBaseNames(bundle);
+    if (names) return { names, source };
+    if (!exports) {
+      const found = parseBundleIconNames(bundle);
+      if (found.size) exports = { names: found, source };
+    }
   }
-  return null;
+  return exports;
+}
+
+/** The icon set a Paseo checkout's app accepts: names.ts from 0.20.0, else its lucide-react-native. Null when neither is there. */
+export function sourceIconNames(root: string): { names: Set<string>; source: string } | null {
+  const file = join(root, SOURCE_ICON_NAMES);
+  const names = existsSync(file) ? parseBaseNames(readFileSync(file, "utf8")) : null;
+  return names ? { names, source: file } : lucideIconNames([root]);
 }
 
 /**
- * The icon names the host accepts: the app's own set, the checkout's lucide-react-native, or (approximation)
+ * The icon names the host accepts: the app's own set, the checkout's, or (approximation)
  * the plugin's own lucide-react-native, which may be a different version from the app's.
  */
 export function hostIconNames(host: PaseoHost | null, pluginDir: string): { names: Set<string>; source: string; exact: boolean } | null {
@@ -80,7 +112,7 @@ export function hostIconNames(host: PaseoHost | null, pluginDir: string): { name
     if (icons) return { ...icons, exact: true };
   }
   if (host?.kind === "source") {
-    const icons = lucideIconNames([host.root]);
+    const icons = sourceIconNames(host.root);
     if (icons) return { ...icons, exact: true };
   }
   const own = lucideIconNames([pluginDir]);
@@ -94,10 +126,12 @@ export function hostIconNames(host: PaseoHost | null, pluginDir: string): { name
 export function iconListProblem(host: PaseoHost | null, list: { exact: boolean } | null): string | null {
   if (!host || list?.exact) return null;
   const instead = list ? "Icons are checked against the plugin's own lucide-react-native instead" : "Icon names are not checked";
-  if (host.kind === "source") return `the Paseo checkout ${host.root} has no lucide-react-native type declarations (run npm install there). ${instead}`;
+  if (host.kind === "source") {
+    return `the Paseo checkout ${host.root} has neither ${SOURCE_ICON_NAMES} nor lucide-react-native type declarations (run npm install there). ${instead}`;
+  }
   return layoutMismatch(
     `could not read the Lucide icon list of the ${describeHost(host)}`,
-    `lucide-react-native's icon exports in Contents/Resources/${APP_WEB_BUNDLES}/index-*.js`,
+    `the LUCIDE_BASE_NAMES list (Paseo 0.20.0 and later) or lucide-react-native's icon exports in a Contents/Resources/${APP_WEB_BUNDLES}/*.js chunk`,
     host.version,
     instead,
   );
