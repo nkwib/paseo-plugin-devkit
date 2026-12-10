@@ -85,6 +85,22 @@ export function pluginEvaluationFailure(text: string): string | null {
   return match ? `${match[1]}: ${match[2]?.trim() || "unknown error"}` : null;
 }
 
+/**
+ * Since Paseo 0.19.0 the app asks "Allow plugin in this app?" once per host before it runs any plugin's client
+ * code, and runs none until answered, unless this flag holds `true`
+ * (packages/app/src/plugins/execution-approval/storage.ts and store.ts). On web its AsyncStorage is localStorage.
+ */
+export const PLUGIN_EXECUTION_BYPASS_STORAGE_KEY = "@paseo:plugin-execution-approval-bypass";
+
+/** Playwright init script: runs in each document before the app's first script. */
+export function seedPluginExecutionBypass(key: string): void {
+  try {
+    localStorage.setItem(key, "true");
+  } catch {
+    // Opaque-origin frames have no localStorage; only the app's own document needs the flag.
+  }
+}
+
 function panelName(panel: string): RegExp {
   const escaped = panel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${escaped}(?: \\u2014 .+)?$`);
@@ -126,6 +142,11 @@ export class PaseoWeb {
     page.on("pageerror", (error) => this.errors.push(`pageerror: ${error.message}`));
   }
 
+  /**
+   * Opens a fresh browser on the app and waits for its shell. The browser runs plugin clients like a device with
+   * Paseo's plugin approval bypass on: Paseo 0.19.0 and later show no "Allow plugin in this app?" prompt, which
+   * would cover the UI and block every plugin client. Older apps ignore the flag.
+   */
   static async launch(options: LaunchOptions): Promise<PaseoWeb> {
     const viewport = options.viewport ?? { width: 1400, height: 900 };
     const compact = isCompactViewport(viewport);
@@ -138,6 +159,7 @@ export class PaseoWeb {
     });
     const web = new PaseoWeb(browser, page, options.url.replace(/\/$/, ""));
     try {
+      await page.addInitScript(seedPluginExecutionBypass, PLUGIN_EXECUTION_BYPASS_STORAGE_KEY);
       await web.gotoRoute("/");
       return web;
     } catch (error) {
