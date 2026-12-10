@@ -1,5 +1,5 @@
 // Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 8fab148489763598fcc7fbf32ec7c0b035861592:
-//   packages/app/src/plugins/{evaluate.ts, icons.ts, themes/index.ts, shortcuts/ids.ts},
+//   packages/app/src/plugins/{evaluate.ts, client-runtime.ts, actions.ts, icons.ts, themes/index.ts, shortcuts/ids.ts},
 //   packages/app/src/keyboard/shortcut-string.ts, packages/plugin/src/icons.ts
 // That is tag v0.20.3; a rule added after v0.15.4 applies from the first release that has it. The 0.13 to 0.15.4 rules
 // are from commit d34d17a9072149320ace35ec2a2e5c7dcd992cb3 (v0.13.0), the pre-0.13 rules from commit
@@ -7,7 +7,8 @@
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the registration checks are rewritten as a standalone class with no app or React dependencies, take the
 // icon set and host version as parameters, and collect every violation instead of throwing on the first. The combo
-// parser keeps only the grammar, to tell whether a combo parses.
+// parser keeps only the grammar, to tell whether a combo parses. The client context's non-registration members
+// (client-runtime.ts, and createPluginCapabilities in actions.ts) are kept as names with the release that added them.
 //
 // The app's client registration rules. The app throws on the first violation and the whole plugin client fails
 // to evaluate; the only trace is a console.warn("[Plugins] Failed to evaluate ..."). Here every violation is
@@ -33,6 +34,8 @@ const RULES_013_CONFIRMED_THROUGH = "0.15.4";
  */
 export const RULES_SOURCES: Readonly<Record<string, string>> = {
   "packages/app/src/plugins/evaluate.ts": "ae1ed785c123495546586ad7c6e0bd4ba8e62227d2bd295822b2f939463c2d24",
+  "packages/app/src/plugins/client-runtime.ts": "e6e048b9a90e79907d58aab3ac615035d920c602c2e0be2f85f9df09894ea732",
+  "packages/app/src/plugins/actions.ts": "35587146cdc4d0f9380d70cf4dc2dda5f804cdff24e8508b30eecbb660fd3f74",
   "packages/app/src/plugins/icons.ts": "f3c837ad424b9d4cd79d4a073c6bfde0c1df5ac331a6d64f0c1c00f0d508cae9",
   "packages/app/src/plugins/themes/index.ts": "78192a909c74ced57fc6314ba1bc2303608a87924531ddceac2b5957e4826a21",
   "packages/plugin/src/icons.ts": "a63be14cdcf53e56871178cade18e30e27fd1009c18be643b969f245be43e04c",
@@ -82,6 +85,8 @@ export const SURFACES_0_16 = "0.16.0-beta.1";
 /** Workspace row badges, and six more optional theme colors. Neither is in the 0.16.0 betas. */
 export const ROW_BADGES_0_16 = "0.16.0";
 export const NOTIFICATION_OPEN_0_18 = "0.18.0";
+/** client.workspaceLayout (client-runtime.ts); not in 0.18.2. */
+export const WORKSPACE_LAYOUT_0_19 = "0.19.0-beta.1";
 /** Actions, keybindings, composer pill items, Command Center action items, and panel minWidth, params and identity. */
 export const ACTIONS_0_20 = "0.20.0";
 /** Not in 0.20.0 to 0.20.2. */
@@ -92,13 +97,24 @@ const EXTERNAL_HREF = /\s(?:href|xlink:href)\s*=\s*(?:(["'])(.*?)\1|([^\s>]+))/g
 
 type Contribution = Record<string, unknown>;
 
-/** One method of the app's PluginClientContext. */
-interface ClientMethod {
+/** A registration (client.addX): the app's checks for one call. */
+interface Registration {
   /** The first release that defines it. Older apps leave it undefined, so calling it throws. */
   since?: string;
-  /** The app's checks for one call: `c` is the first argument when it is an object, `args` all of them. */
+  /** `c` is the first argument when it is an object, `args` all of them. */
   check(rules: ClientRules, c: Contribution, args: unknown[]): void;
+  /** It returns a button handle (PluginButtonRegistration) rather than a cleanup. */
+  handle?: true;
 }
+
+/** Anything else the app puts on the context, which the check stubs: a function (rpc, subscribe) or an object (i18n). */
+interface Capability {
+  since?: string;
+  capability: "function" | "object";
+}
+
+/** One member of the client context the app hands a plugin's contribution. */
+export type ClientMember = Registration | Capability;
 
 // packages/app/src/keyboard/shortcut-string.ts KEY_MAP. It is a plain object, so the app's lookup also finds
 // Object.prototype members ("toString", "constructor"), and so does this one.
@@ -169,16 +185,22 @@ export function hasContract013(version: string): boolean {
 }
 
 /**
- * Whether the app at `newer` judges registrations differently from the app at `older`: some method's first release
+ * Whether the app at `newer` judges a client differently from the app at `older`: some member's first release
  * lies in (older, newer]. Every versioned rule is gated on such a release, so this covers them all.
  */
 export function contractChanges(older: string, newer: string): boolean {
-  return [...ClientRules.methods.values()].some(({ since }) => since !== undefined && !atLeast(older, since) && atLeast(newer, since));
+  return [...ClientRules.members.values()].some(({ since }) => since !== undefined && !atLeast(older, since) && atLeast(newer, since));
 }
 
-/** A TypeError from calling `method` while it is undefined, under any receiver name a bundler gives `client`. */
-function callsMissing(error: unknown, method: string): boolean {
-  return error instanceof TypeError && new RegExp(`\\b${method} is not a function`).test(error.message);
+/**
+ * A TypeError from using `name` while it is undefined, under any receiver name a bundler gives `client`: calling it,
+ * or for an object member reading through it (`client.i18n.locale`), which V8 reports without the member's name.
+ */
+function usesMissing(error: unknown, name: string): boolean {
+  if (!(error instanceof TypeError)) return false;
+  if (new RegExp(`\\b${name} is not a function`).test(error.message)) return true;
+  const member = ClientRules.members.get(name);
+  return member !== undefined && "capability" in member && member.capability === "object" && /^Cannot (?:read|destructure) propert/.test(error.message);
 }
 
 /**
@@ -210,12 +232,16 @@ export class ClientRules {
     this.isMessage = isMessage;
   }
 
-  /** Whether the app at this version defines `client.<method>`. A read of a missing one is remembered. */
-  has(method: string): boolean {
-    const since = ClientRules.methods.get(method)?.since;
-    if (since === undefined || this.at(since)) return true;
-    this.absentRead.add(method);
-    return false;
+  /** `client.<name>` in the app at this version, or undefined. A read of a missing one is remembered. */
+  member(name: string): ClientMember | undefined {
+    const member = ClientRules.members.get(name);
+    if (member && (member.since === undefined || this.at(member.since))) return member;
+    this.absentRead.add(name);
+    return undefined;
+  }
+
+  has(name: string): boolean {
+    return this.member(name) !== undefined;
   }
 
   private at(since: string): boolean {
@@ -391,10 +417,24 @@ export class ClientRules {
   }
 
   /**
-   * The app's PluginClientContext (evaluate.ts), by method. A name outside it is undefined in the app and throws
-   * when called; a method with `since` is undefined in older apps.
+   * The app's PluginClientContext by name: the registrations evaluate.ts defines and the runtime it spreads in
+   * (client-runtime.ts, createPluginCapabilities in actions.ts). A name outside it is undefined in the app and throws
+   * when called; a member with `since` is undefined in older apps.
    */
-  static readonly methods: ReadonlyMap<string, ClientMethod> = new Map<string, ClientMethod>([
+  static readonly members: ReadonlyMap<string, ClientMember> = new Map<string, ClientMember>([
+    ["paseo", { capability: "object" }],
+    ["rpc", { capability: "function" }],
+    ["openSettings", { capability: "function" }],
+    ["openScreen", { capability: "function" }],
+    ["openSurface", { capability: "function" }],
+    ["openPanel", { capability: "function" }],
+    ["playAudio", { capability: "function" }],
+    // Not in the SDK's PluginClientContext type, but the app spreads its runtime, hosts included, into the context.
+    ["hosts", { capability: "object" }],
+    ["i18n", { since: CONTRACT_0_13, capability: "object" }],
+    ["composers", { since: SURFACES_0_16, capability: "function" }],
+    ["subscribe", { since: SURFACES_0_16, capability: "function" }],
+    ["workspaceLayout", { since: WORKSPACE_LAYOUT_0_19, capability: "function" }],
     [
       "addSettingsScreen",
       {
@@ -630,8 +670,8 @@ export class ClientRules {
         },
       },
     ],
-    ["addComposerPill", { check: () => {} }],
-    ["addHeaderButton", { check: () => {} }],
+    ["addComposerPill", { check: () => {}, handle: true }],
+    ["addHeaderButton", { check: () => {}, handle: true }],
   ]);
 
   /** addScreen, and the legacy addSurface(id, Component), which the app turns into a screen titled by its id. */
@@ -648,20 +688,22 @@ export class ClientRules {
   /** Checks one `client.<method>(...)` call. */
   register(method: string, args: unknown[]): void {
     const c = (args[0] && typeof args[0] === "object" ? args[0] : {}) as Contribution;
-    const entry = ClientRules.methods.get(method);
-    if (entry) entry.check(this, c, args);
+    const entry = ClientRules.members.get(method);
+    if (entry && "check" in entry) entry.check(this, c, args);
     else this.fail(`client.${method} is not part of the app's plugin client context (calling it throws)`);
   }
 
   /**
-   * The contribution threw. When it read a method this app version lacks, that is the cause the app would hit too,
+   * The contribution threw. When it used a member this app version lacks, that is the cause the app would hit too,
    * so it is a contract error rather than a possible stub limit. Returns whether it was.
    */
   threw(error: unknown): boolean {
-    const method = [...this.absentRead].find((name) => callsMissing(error, name));
-    if (!method) return false;
-    const since = ClientRules.methods.get(method)!.since!.replace(/-.*/, "");
-    this.fail(`Paseo ${this.paseoVersion} has no client.${method} (added in ${since}), and the contribution threw: ${(error as Error).message}. Guard the call with typeof, or require a newer Paseo`);
+    const name = [...this.absentRead].find((read) => usesMissing(error, read));
+    if (!name) return false;
+    const since = ClientRules.members.get(name)?.since?.replace(/-.*/, "");
+    const message = (error as Error).message;
+    if (since) this.fail(`Paseo ${this.paseoVersion} has no client.${name} (added in ${since}), and the contribution threw: ${message}. Guard the call with typeof, or require a newer Paseo`);
+    else this.fail(`client.${name} is not part of the app's plugin client context, and the contribution threw: ${message}`);
     return true;
   }
 

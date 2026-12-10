@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateFactory, evaluateServerBundle } from "../src/check/bundle.ts";
-import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
+import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion } from "../src/check/compile.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
 import { manifestFindings } from "../src/check/manifest.ts";
@@ -15,6 +15,7 @@ const BAD = join(FIXTURES, "bad-plugin");
 const SETTINGS = join(FIXTURES, "settings-handle");
 const PASEO_SOURCE = findPaseoSource();
 const PASEO_APP = findPaseoApp();
+const HOST = findPaseoHost();
 const HERMES = findHermes(GOOD);
 
 /** The example plugin with a setup that sends a notification (server.notifications, Paseo 0.18.0). */
@@ -59,11 +60,31 @@ describe("compiled fixtures", () => {
     const dir = scratch("ppd-interop-");
     writeFileSync(join(dir, "index.client.ts"), 'export * from "react-native";\nexport default function contribute() { return () => {}; }\n');
     const bundle = await compileLikePaseo(join(dir, "index.client.ts"), "client");
-    expect(bundle).toContain("get: ((k) => () => from[k])(key)");
-    expect(bundle).not.toContain("value: from[key]");
+    expect(bundle).toContain("get:(k=>()=>from[k])(key)");
+    expect(bundle).not.toContain("value:from[key]");
     const host = { Platform: { OS: "ios" }, get DevMenu(): never { throw new Error("unrelated getter ran") } };
     expect(typeof evaluateFactory(bundle, () => host)).toBe("function");
+    expect(await compileLikePaseo(join(dir, "index.client.ts"), "client", "0.17.6")).toContain("value:from[key]");
   });
+
+  it("compiles like the release it checks: .svg loader from 0.13, client minify from 0.15, lazy interop from 0.18", async () => {
+    const dir = scratch("ppd-releases-");
+    writeFileSync(join(dir, "icon.svg"), "<svg></svg>");
+    writeFileSync(join(dir, "index.client.ts"), 'import icon from "./icon.svg";\nexport * from "react-native";\nexport default function contribute() { return () => icon; }\n');
+    writeFileSync(join(dir, "index.server.ts"), 'export * from "@getpaseo/plugin";\nexport default function contribute() { return () => {}; }\n');
+    const compile = (version: string, target: "client" | "server" = "client") => compileLikePaseo(join(dir, `index.${target}.ts`), target, version);
+    await expect(compile("0.12.0")).rejects.toThrow(/No loader is configured for ".svg" files/);
+    expect(await compile("0.14.0")).toContain("value: from[key]");
+    expect(await compile("0.15.0-beta.1")).toContain("value:from[key]");
+    expect(await compile("0.18.0")).toContain('"<svg></svg>"');
+    expect(await compile("0.20.3", "server")).toContain("get: ((k) => () => from[k])(key)");
+  });
+
+  // The approximation's drift alarm: the weekly job runs this against Paseo main through PASEO_SOURCE.
+  it.skipIf(!HOST)("compiles the client byte for byte like the real compiler (PASEO_SOURCE or the installed app)", async () => {
+    const real = await compileWithHost(GOOD, HOST!);
+    expect(await compileLikePaseo(join(GOOD, "index.client.tsx"), "client", paseoHostVersion(HOST))).toBe(real.clientBundle);
+  }, 120_000);
 
   it("records client contributions and their icons under stub host modules", async () => {
     const evaluation = await evaluateClientBundle(await compileLikePaseo(join(GOOD, "index.client.tsx"), "client"), GOOD);

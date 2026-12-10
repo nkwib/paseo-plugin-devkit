@@ -6,24 +6,30 @@ type TurnEndedEvent = PluginHookEvents["agent.turn.after"];
 /** The fields of an `agent.turn.after` event that a summary reads. */
 export type TurnEnd = Pick<TurnEndedEvent, "turnId" | "outcome"> & { agent: Pick<TurnEndedEvent["agent"], "id"> };
 
-/** The timeline tail spans earlier turns: the turn that just ended starts after the last user message. */
-export function currentTurn(timeline: readonly AgentTimelineItem[]): readonly AgentTimelineItem[] {
-  let start = 0;
-  timeline.forEach((item, index) => {
-    if (item.type === "user_message") start = index + 1;
-  });
-  return timeline.slice(start);
+/** The fields of a timeline page entry that `turnItems` reads. */
+export interface TimelineEntry {
+  turnId?: string;
+  item: AgentTimelineItem;
+}
+
+/**
+ * A whole-turn page holds the latest turn, which is a newer one when a turn started before the read (a follow-up
+ * another plugin sent). Only the entries of the turn that ended count: none when it was replaced or has no id.
+ */
+export function turnItems(entries: readonly TimelineEntry[], turnId: string | null): AgentTimelineItem[] {
+  if (turnId === null) return [];
+  return entries.filter((entry) => entry.turnId === turnId).map((entry) => entry.item);
 }
 
 /**
  * Files come from write and edit tool calls (`detail.filePath`). Files a shell command writes are not
  * attributed by the host; only the command is known.
  */
-export function summarizeTurn(event: TurnEnd, timeline: readonly AgentTimelineItem[], endedAt: Date = new Date()): TurnSummary {
+export function summarizeTurn(event: TurnEnd, items: readonly AgentTimelineItem[], endedAt: Date = new Date()): TurnSummary {
   const files = new Set<string>();
   const commands: string[] = [];
   let toolCalls = 0;
-  for (const item of currentTurn(timeline)) {
+  for (const item of items) {
     if (item.type !== "tool_call") continue;
     toolCalls += 1;
     const detail = item.detail;

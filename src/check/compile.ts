@@ -1,10 +1,12 @@
-// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9bd58f66b2dfc195898bf1178e84f02933c0d41e:
-//   packages/server/src/server/plugins/compiler.ts (wrapCommonJsBundle, compileTarget build options)
-// and at commit 9eab3b278f7a5288f1aed5b71f2889ffc3ecde61 (v0.18.0):
-//   packages/server/src/server/plugins/compiler-build.ts (fixHermesInteropLoopBinding)
+// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 8fab148489763598fcc7fbf32ec7c0b035861592:
+//   packages/server/src/server/plugins/compiler-build.ts (compileTarget build options, fixHermesInteropLoopBinding,
+//   minifyClientBundle, wrapCommonJsBundle)
+// That is tag v0.20.3. The pre-0.18.0 interop rewrite (makeHermesInteropEager) is from commit
+// 9bd58f66b2dfc195898bf1178e84f02933c0d41e, packages/server/src/server/plugins/compiler.ts.
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the build runs on the devkit's own esbuild without Paseo's import-boundary plugin, metafile dependency
-// check or type walk, and esbuild errors are reported with file:line:column.
+// check or type walk, esbuild errors are reported with file:line:column, and the steps a release added (the .svg
+// loader, the client minify, the lazy interop rewrite) apply only when compiling as that release or later.
 //
 // Compiling a plugin the way Paseo does. The host is, in order: a Paseo source checkout (PASEO_SOURCE), the
 // installed Paseo app (its app.asar ships the server's manifest reader, compilePlugin and bundle evaluator), or,
@@ -14,10 +16,10 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { CLIENT_HOST_MODULES, SDK_SPECIFIERS, SERVER_HOST_MODULES } from "./host.ts";
 import { describeNoResult, runChild } from "./isolate.ts";
-import { layoutMismatch } from "../compat.ts";
+import { layoutMismatch, VERIFIED_PASEO } from "../compat.ts";
 import { atLeast, ClientRules } from "./client-rules.ts";
 import { which } from "../proc.ts";
 
@@ -121,8 +123,10 @@ export function paseoHostVersion(host: PaseoHost | null): string | undefined {
   try {
     evaluator = readFileSync(join(host.root, "packages/app/src/plugins/evaluate.ts"), "utf8");
   } catch {}
-  for (const [method, { since }] of ClientRules.methods) {
-    if (since && evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
+  // Only registrations: evaluate.ts defines them, while capabilities live in client-runtime.ts.
+  for (const [name, member] of ClientRules.members) {
+    const since = "check" in member ? member.since : undefined;
+    if (since && evaluator.includes(`${name}(`) && (!version || !atLeast(version, since))) version = since;
   }
   return version;
 }
@@ -146,13 +150,45 @@ export function describeHost(host: PaseoHost): string {
   return host.kind === "app" ? `Paseo ${host.version ?? "?"} app (${host.app})` : `Paseo source checkout (${host.root})`;
 }
 
+// The release that added each step, read in compiler.ts and compiler-build.ts from v0.11.2 to v0.20.3.
+/** `import icon from "./icon.svg"` yields the markup, for an inline `{ svg }` icon. */
+const SVG_LOADER_0_13 = "0.13.0-beta.1";
+/** Client bundles are minified (whitespace and syntax, not identifiers). Not in 0.14.0. */
+const CLIENT_MINIFY_0_15 = "0.15.0-beta.1";
+/** Host module getters stay lazy, bound per key; before, they were made eager. */
+const LAZY_INTEROP_0_18 = "0.18.0";
+
 function wrapCommonJs(code: string): string {
   return `(function(require) {\nconst module = { exports: {} };\nconst exports = module.exports;\n${code}\nreturn module.exports;\n})`;
 }
 
-/** esbuild with the options of Paseo 0.11's compileTarget. Returns the wrapped `(function(require) {...})` bundle. */
-export async function compileLikePaseo(entry: string, target: Target): Promise<string> {
-  return (await compileApprox(entry, target)).bundle;
+/** Hermes reads esbuild's interop getters with the final loop binding, so every named import would be the last export. */
+function fixHermesInterop(code: string, paseoVersion: string): string {
+  return atLeast(paseoVersion, LAZY_INTEROP_0_18)
+    ? code.replaceAll("get: () => from[key]", "get: ((k) => () => from[k])(key)")
+    : code.replaceAll("get: () => from[key]", "value: from[key]");
+}
+
+/** minifyClientBundle: after the interop rewrite, which whitespace minify would stop matching. */
+async function minifyClient(code: string): Promise<string> {
+  const result = await transform(code, {
+    minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
+    target: "es2020",
+    supported: { "async-await": false },
+    charset: "ascii",
+    legalComments: "inline",
+  });
+  return result.code;
+}
+
+/**
+ * esbuild with the options of Paseo's compileTarget at `paseoVersion` (default: the verified release). Returns the
+ * wrapped `(function(require) {...})` bundle.
+ */
+export async function compileLikePaseo(entry: string, target: Target, paseoVersion: string = VERIFIED_PASEO): Promise<string> {
+  return (await compileApprox(entry, target, paseoVersion)).bundle;
 }
 
 /** Thrown for esbuild errors, one `file:line:column: text` line per error, paths relative to the plugin. */
@@ -170,7 +206,7 @@ export interface ApproxCompile {
 }
 
 /** compileLikePaseo with esbuild errors as a CompileError. The entry sits at the plugin root. */
-export async function compileApprox(entry: string, target: Target): Promise<ApproxCompile> {
+export async function compileApprox(entry: string, target: Target, paseoVersion: string = VERIFIED_PASEO): Promise<ApproxCompile> {
   let result;
   try {
     result = await build({
@@ -179,6 +215,7 @@ export async function compileApprox(entry: string, target: Target): Promise<Appr
       bundle: true,
       format: "cjs",
       jsx: "automatic",
+      ...(atLeast(paseoVersion, SVG_LOADER_0_13) ? { loader: { ".svg": "text" as const } } : {}),
       platform: target === "server" ? "node" : "neutral",
       target: target === "server" ? "node20" : "es2020",
       ...(target === "client" ? { mainFields: ["module", "main"], supported: { "async-await": false } } : {}),
@@ -194,7 +231,9 @@ export async function compileApprox(entry: string, target: Target): Promise<Appr
   }
   const output = result.outputFiles[0]?.text;
   if (!output) throw new Error(`${target} compilation produced no output`);
-  return { bundle: wrapCommonJs(output.replaceAll("get: () => from[key]", "get: ((k) => () => from[k])(key)")) };
+  const hermesSafe = fixHermesInterop(output, paseoVersion);
+  const minify = target === "client" && atLeast(paseoVersion, CLIENT_MINIFY_0_15);
+  return { bundle: wrapCommonJs(minify ? await minifyClient(hermesSafe) : hermesSafe) };
 }
 
 export interface PaseoCompileResult {

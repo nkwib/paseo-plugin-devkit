@@ -34,13 +34,14 @@ const baseline = process.getActiveResourcesInfo();
 let result: WorkerResult;
 try {
   if (request.target === "server") {
-    const evaluation = evaluateServerBundle(bundle, request.pluginDir);
+    const evaluation = evaluateServerBundle(bundle, request.pluginDir, {}, { paseoVersion: request.paseoVersion });
     result = {
       target: "server",
       handlers: [...evaluation.handlers.keys()],
       registrations: evaluation.registrations,
       evalMs: evaluation.evalMs,
       contractErrors: evaluation.contractErrors,
+      absent: evaluation.absent,
       ...(await runCleanup(evaluation.cleanup, baseline)),
     };
   } else {

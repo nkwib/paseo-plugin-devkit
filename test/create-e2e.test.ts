@@ -88,6 +88,21 @@ describe.skipIf(!enabled)("ppd create end to end (PPD_E2E=1)", () => {
     expect(rows[1]).toMatchObject({ data: { outcome: "failed", files: [join(workspace, "b.txt")] } });
   }, 300_000);
 
+  it.skipIf(!findPaseoApp())("the agent-hook card counts a turn longer than the default 200-row timeline page", async () => {
+    const commands = Array.from({ length: 250 }, (_, index) => `echo ${index}`);
+    const turn = runFakeAgentTurn(
+      [{ write: { path: "start.md", content: "x" } }, ...commands.map((command) => ({ bash: { command, output: "" } })), { say: "Done." }],
+      { name, cwd: scratch("ppd-create-e2e-ws-") },
+    );
+    expect(turn.status).toBe("completed");
+    const [card] = await waitFor(() => {
+      const rows = pluginRows(agentTimeline(turn.agentId, { name }), "turn-summary");
+      return rows.length ? rows : null;
+    });
+    expect(card).toMatchObject({ data: { toolCalls: 251, commands } });
+    expect((card!.data as { files: string[] }).files).toHaveLength(1);
+  }, 300_000);
+
   it.skipIf(!findPaseoApp())("the fake agent calls tools on MCP servers a plugin injects", async () => {
     const installed = await installPlugin(join(FIXTURES, "mcp-echo"), { name, log: () => {} });
     expect(installed, installed.logs).toMatchObject({ status: "running" });

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 const notices = read("THIRD_PARTY_NOTICES");
-const adapted = [...notices.matchAll(/^ {2}((?:src|assets)\/\S+)$/gm)].map((match) => match[1]!);
+const adapted = [...notices.matchAll(/^ {2}((?:src|assets|scripts)\/\S+)$/gm)].map((match) => match[1]!);
 
 describe("third-party notices", () => {
   it("carries the Paseo copyright and the full Apache-2.0 text", () => {

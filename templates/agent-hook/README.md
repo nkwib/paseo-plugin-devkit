@@ -5,8 +5,9 @@ A Paseo plugin that reacts to agent turns. When a turn that used tools ends, the
 "All turns" button opens a screen that lists every summary for that agent through an RPC.
 
 - `index.server.ts`: `server.addHook("agent.turn.after")` plus `paseo.agents.ref(id).timeline.append(...)`.
-  The event carries no history (Paseo 0.14 and later send an empty `timeline`; SDK 0.16 removed the field), so
-  the turn is read back from the agent's timeline with `timeline.refetch({ direction: "tail" })`.
+  The event carries no history (SDK 0.16 removed `timeline`), so the turn is read back whole with
+  `timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true })`, keeping the entries whose `turnId` is the
+  event's. When a newer turn has already started (a follow-up another plugin sent), the ended turn gets no card.
 - `server/summarize.ts`: pure turn-to-summary logic, unit tested in `test/summarize.test.ts`.
 - `shared/turn-summary.ts`: the card schema and the list RPC.
 - `client/summary-card.tsx`: the timeline renderer. Renderers get no navigation props, so it closes over the
