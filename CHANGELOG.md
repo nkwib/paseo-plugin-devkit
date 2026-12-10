@@ -6,6 +6,22 @@
 
 - The release workflow no longer reports the wrong npm credential path. `actions/setup-node` writes the literal `_authToken=${NODE_AUTH_TOKEN}` into the runner npmrc, and the check read that placeholder as a token, so a run publishing through Trusted Publishing was told it was taking the legacy token path.
 - The post-publish check waits five minutes for the registry instead of one. npm served 0.4.0 later than that, which failed the release workflow over a publish that had succeeded.
+- `ppd check` reads the app's icon list again on Paseo 0.20, which moved the Lucide catalog to a lazy chunk and accepts exactly the names in `LUCIDE_BASE_NAMES`. The `lucide-icons` check failed on every plugin.
+- `ppd check` accepts `requirements.app` and `translations` in `paseo-plugin.json`, picks the client rules from `requirements.app` when set, and warns when `requirements.paseo` admits daemons before 0.19.0, which reject the key.
+- `client-eval` judges registrations by the Paseo 0.20.3 rules: `addComposerItem`, `addNewWorkspaceItem`, `addSidebarView`, `addWorkspaceRowBadgeItem`, `onNotificationOpen`, `addAction`, `addKeybinding`, `addComposerPillItem`, `addChatFooterItem`, the newer theme colors, panel options and Command Center actions. Each method is undefined before the release that added it, and a range that admits that release warns.
+- The server stub's `notifications.send` resolves an object, as on Paseo 0.18 and later, and the approximate compile emits the same lazy interop getter as the app.
+- The real compile runs under `Paseo Helper (Plugin)` when the app has it (0.20 and later).
+- `ppd daemon up` turns agent tools off with `daemon.tools` on Paseo 0.19 and later. The `daemon.mcp` key it wrote is the one those releases replaced.
+- `ppd daemon up` turns provider usage off (`daemon.usage`, Paseo 0.15 and later). The dev daemon read the user's own provider accounts, and their usage meters landed in `ppd web` screenshots.
+- `ppd web` and `PaseoWeb` seed Paseo's plugin approval bypass, so the "Allow plugin in this app?" prompt (0.19 and later) no longer blocks clicks in the dev browser.
+- `ppd web --command` and `PaseoWeb.runCommand` find the Command Center by its `command-center-input` test id. Paseo 0.16 changed the "Search commands" placeholder they waited for, so both timed out.
+- The `agent-hook` template typechecks against the 0.16 and later SDK, whose turn event no longer has `timeline`.
+
+### Changed
+
+- Verified on Paseo 0.20.3: daemon, compiler and web UI, with the full opt-in end-to-end suite green against the installed app.
+- The `agent-hook` template, the docs recipes and the test fixtures use `server.addHook` with the canonical hook names (`agent.turn.after`, `agent.create.before`). `server.on`, `server.before` and the old names are deprecated and go after 2027-04-30. The template needs Paseo 0.15 or later, and `ppd create --template agent-hook` refuses an older Paseo CLI.
+- The built-in base of `ppd create` (`--no-init`, or no Paseo CLI) pins the SDK and `requirements.paseo` to the verified Paseo instead of 0.11.4.
 
 ## 0.4.0 (2026-11-13)
 

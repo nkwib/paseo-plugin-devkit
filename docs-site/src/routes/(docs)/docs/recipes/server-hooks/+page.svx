@@ -6,14 +6,14 @@
 
 <PageMeta
   title="Server hooks"
-  description="A server-only Paseo plugin that injects an MCP server into every new agent with before('agent.create') and logs every finished turn, tested end to end with the fake agent's mcp step."
+  description="A server-only Paseo plugin that injects an MCP server into every new agent with the agent.create.before hook and logs every finished turn, tested end to end with the fake agent's mcp step."
 />
 
 # Server hooks
 
 <p class="lede">
 <code>word-tools</code> has no UI. It runs a small MCP server, hands it to every new agent through
-<code>before("agent.create")</code>, and logs how each turn ended. The fake agent calls the injected tool, so the
+<code>server.addHook("agent.create.before")</code>, and logs how each turn ended. The fake agent calls the injected tool, so the
 whole path is testable without a real agent.
 </p>
 

@@ -65,18 +65,18 @@ npm run check && npm test
 ```
 
 ```text
-PASS  manifest         my-plugin, requires paseo >=0.15.4
+PASS  manifest         my-plugin, requires paseo >=0.20.3
 PASS  imports          client, server and shared boundaries hold
 PASS  dependencies     no runtime packages
-PASS  paseo-compile    compilePlugin of the Paseo 0.15.4 app (/Applications/Paseo.app) accepted the plugin
+PASS  paseo-compile    compilePlugin of the Paseo 0.20.3 app (/Applications/Paseo.app) accepted the plugin
 PASS  client-requires  client requires only host modules (@getpaseo/plugin, @getpaseo/plugin/client, react, react-native, react/jsx-runtime, zod)
 PASS  server-requires  server requires only host modules and Node built-ins
 PASS  server-eval      Paseo's evaluator ran the contribution in 0 ms; RPCs: hello.greet
-PASS  client-eval      contributions: addWorkspacePanel, addCommandCenterItem (checked as Paseo 0.15.4, rules copied from 0.13.0 and confirmed through 0.15.4)
+PASS  client-eval      contributions: addWorkspacePanel, addCommandCenterItem (checked as Paseo 0.20.3, rules read from 0.20.3)
 PASS  hermes-class     no class syntax in the client bundle
 PASS  hermes-parse     hermesc compiles the client bundle
 PASS  hermes-vm        Hermes VM evaluated the bundle and ran the contribution (addWorkspacePanel, addCommandCenterItem)
-PASS  lucide-icons     2 icon name(s) valid against 6354 Lucide icons of the Paseo 0.15.4 app (/Applications/Paseo.app)
+PASS  lucide-icons     2 icon name(s) valid against 6354 Lucide icons of the Paseo 0.20.3 app (/Applications/Paseo.app)
 PASS  bundle-size      client 3 KiB (1 KiB gzip), budget 2.0 MiB; server 2 KiB (1 KiB gzip), eval 0 ms, budget 32.0 MiB
 
 13 passed, 0 warnings, 0 failed, 0 skipped
@@ -94,14 +94,14 @@ npx ppd daemon up --workspace .
 ```text
 dev daemon "default" up
   url:   http://127.0.0.1:7800
-  home:  $TMPDIR/ppd-default-2kCaQs
-  pid:   84941
-  paseo: 0.15.4
+  home:  $TMPDIR/ppd-default-eywEsb
+  pid:   95906
+  paseo: 0.20.3
 workspace created for ~/code/my-plugin
 ```
 
 A detached Paseo daemon in a fresh home under `$TMPDIR`, on the first free port from 7800 to 7899, with plugins and
-the web UI on and relay, MCP and speech off. Your own Paseo keeps running on port 6767, untouched. `--name` runs
+the web UI on and relay, agent tools, provider usage and speech off. Your own Paseo keeps running on port 6767, untouched. `--name` runs
 several dev daemons side by side; `install`, `dev`, `paseo`, `web` and `android` take the same `--name`.
 
 <h2 id="dev">4. Run the dev loop</h2>
@@ -144,7 +144,7 @@ npx ppd web --command "Open Hello panel" --click Greet --shot out/hello.png
 ```
 
 ```text
-opened workspace my-plugin (wks_61e6e477b7e141dd)
+opened workspace my-plugin (wks_91086f39157be864)
 screenshot: ~/code/my-plugin/out/hello.png
 console errors: none
 plugin evaluation errors: none

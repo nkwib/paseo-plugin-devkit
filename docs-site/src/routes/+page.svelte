@@ -7,9 +7,9 @@
   const demo = `<span class="prompt">$</span> npx ppd daemon up --workspace .
 dev daemon "default" up
   url:   http://127.0.0.1:7800
-  home:  $TMPDIR/ppd-default-2kCaQs
-  pid:   84941
-  paseo: 0.15.4
+  home:  $TMPDIR/ppd-default-eywEsb
+  pid:   95906
+  paseo: 0.20.3
 workspace created for ~/code/my-plugin
 <span class="prompt">$</span> npx ppd check | tail -1
 <span class="good">13 passed, 0 warnings, 0 failed, 0 skipped</span>
@@ -18,7 +18,7 @@ installing . as my-plugin into http://127.0.0.1:7800
 my-plugin: <span class="good">running</span> (installed)
 client: passes the app's registration rules
 <span class="prompt">$</span> npx ppd web --command <span class="str">"Open Hello panel"</span> --click Greet --shot out/hello.png
-opened workspace my-plugin (wks_61e6e477b7e141dd)
+opened workspace my-plugin (wks_91086f39157be864)
 screenshot: ~/code/my-plugin/out/hello.png
 console errors: none
 plugin evaluation errors: none`;
@@ -27,7 +27,7 @@ plugin evaluation errors: none`;
     {
       title: 'An isolated dev daemon',
       command: 'ppd daemon up',
-      text: 'A detached Paseo daemon in a fresh home under $TMPDIR, on a free port from 7800-7899, with plugins and the web UI on and relay, MCP and speech off. Port 6767 and ~/.paseo are refused, and only homes ppd marked are ever deleted.',
+      text: 'A detached Paseo daemon in a fresh home under $TMPDIR, on a free port from 7800-7899, with plugins and the web UI on and relay, agent tools, provider usage and speech off. Port 6767 and ~/.paseo are refused, and only homes ppd marked are ever deleted.',
       href: '/docs/safety',
       icon: 'M4 6h16v12H4zM8 10h8M8 14h5'
     },

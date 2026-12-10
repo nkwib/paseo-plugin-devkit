@@ -1,6 +1,6 @@
 # Paseo plugin host contract
 
-What Paseo 0.11 to 0.15 actually give a plugin at runtime. `ppd check` tests the rows marked (checked).
+What Paseo 0.11 to 0.20 actually give a plugin at runtime. `ppd check` tests the rows marked (checked).
 
 | Area | Contract | What to do |
 | --- | --- | --- |
