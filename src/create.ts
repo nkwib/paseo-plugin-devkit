@@ -26,8 +26,13 @@ export type Template = (typeof TEMPLATES)[number];
 
 /** Where `npm install` gets the devkit from: the npm release this ppd belongs to. --devkit overrides it. */
 export const DEFAULT_DEVKIT_SPEC = `^${DEVKIT_VERSION}`;
-/** First Paseo with `server.addHook` and the hook names the agent-hook template uses (getpaseo/paseo packages/plugin/src/server/lifecycle.ts, v0.15.0-beta.1). */
-const ADD_HOOK_SINCE = "0.15.0";
+/**
+ * First Paseo whose SDK types what the agent-hook template calls. `server.addHook` and its hook names are in
+ * v0.15.0-beta.1 (getpaseo/paseo packages/plugin/src/server/lifecycle.ts). `timeline.refetch({ wholeTurns })` is
+ * typed from v0.16.0 (packages/client/src/index.ts `PaseoAgentTimelineRefetchOptions`); 0.15 daemons already serve
+ * whole-turn pages, but `paseo plugin init` pins the SDK to the host, so on 0.15 the template fails typecheck.
+ */
+const AGENT_HOOK_SINCE = "0.16.0";
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -134,8 +139,8 @@ function runInit(dir: string, id: string, template: Template, explicit: string |
   }
   const version = paseoVersion(bin);
   const parsed = version ? coerce(version) : null;
-  if (template === "agent-hook" && parsed && lt(parsed, ADD_HOOK_SINCE)) {
-    throw new UsageError(`the agent-hook template needs Paseo ${ADD_HOOK_SINCE} or later (server.addHook), found ${version} at ${bin}: update Paseo`);
+  if (template === "agent-hook" && parsed && lt(parsed, AGENT_HOOK_SINCE)) {
+    throw new UsageError(`the agent-hook template needs Paseo ${AGENT_HOOK_SINCE} or later (whole-turn timeline reads), found ${version} at ${bin}: update Paseo`);
   }
   mkdirSync(dirname(dir), { recursive: true });
   // cwd and PASEO_HOME are temp paths: init takes an absolute path and needs no daemon, so nothing may

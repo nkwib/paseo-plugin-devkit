@@ -31,7 +31,7 @@ PASS  client-eval      contributions: addTimelineRenderer, addScreen (checked as
 13 passed, 0 warnings, 0 failed, 0 skipped
 
  Test Files  2 passed (2)
-      Tests  15 passed | 1 skipped (16)
+      Tests  16 passed | 1 skipped (17)
 ```
 
 <h2 id="data">The row</h2>
@@ -43,9 +43,10 @@ it renders, so the schema lives in `shared/`. The RPC lets the screen list every
 
 <h2 id="server">The hook</h2>
 
-`agent.turn.after` carries no history, so the hook reads the tail of the agent's timeline with `timeline.refetch` and
-the summary starts after the last user message. Files come from the `detail.filePath` of write and edit tool calls; a
-file a shell command writes is not attributed by the host.
+`agent.turn.after` carries no history, so the hook reads the latest turn whole with
+`timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true })` and keeps the entries whose `turnId` is the
+event's. Files come from the `detail.filePath` of write and edit tool calls; a file a shell command writes is not
+attributed by the host.
 
 <SourceFile path="templates/agent-hook/server/summarize.ts" />
 
