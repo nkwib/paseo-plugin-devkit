@@ -340,8 +340,12 @@ export class PaseoWeb {
     await this.control(label).click();
   }
 
+  /**
+   * The placeholder is localized and changed in Paseo 0.16.0; the test id has held since 0.11.4
+   * (packages/app/src/command-center/command-center.tsx). Some versions render two inputs, so take the visible one.
+   */
   commandCenterInput(): Locator {
-    return this.page.getByPlaceholder(/^Search commands/);
+    return this.page.getByTestId("command-center-input").filter({ visible: true }).first();
   }
 
   /** Wide layouts use the keyboard shortcut; compact layouts go through the menu's Search entry. */
@@ -353,7 +357,7 @@ export class PaseoWeb {
     } else {
       await this.page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     }
-    await waitForUi(this.commandCenterInput(), 'the Command Center (a "Search commands" input)', 10_000);
+    await waitForUi(this.commandCenterInput(), 'the Command Center (its search input, test id command-center-input)', 10_000);
   }
 
   /** Opens the Command Center, filters by text and selects the first matching item. */
