@@ -219,29 +219,32 @@ export async function evaluateClientBundle(bundle: string, pluginDir: string, op
   const setup = evaluateFactory<(client: unknown) => unknown>(bundle, requireModule);
   const rules = new ClientRules(options.icons ?? null, options.paseoVersion, isStub);
   const contributions: ClientContribution[] = [];
+  const record = (method: string, handle: boolean | undefined) => (...args: unknown[]) => {
+    rules.register(method, args);
+    contributions.push({ method, contribution: args[0] });
+    return handle ? chainStub() : () => {};
+  };
+  // The app's context is a plain object: names outside it read as undefined, Object.prototype's as usual.
   const client = new Proxy(
     {},
     {
-      get: (_, key) => {
-        if (typeof key !== "string" || !rules.has(key)) return undefined;
+      get: (target, key) => {
+        if (typeof key !== "string" || key in target) return Reflect.get(target, key);
+        const member = rules.member(key);
+        if (member) return "check" in member ? record(key, member.handle) : chainStub();
         // An unknown add* name records a call too, so the report names it instead of a TypeError.
-        if (ClientRules.methods.has(key) || /^add[A-Z]/.test(key)) {
-          return (...args: unknown[]) => {
-            rules.register(key, args);
-            contributions.push({ method: key, contribution: args[0] });
-            return key === "addComposerPill" || key === "addHeaderButton" ? chainStub() : () => {};
-          };
-        }
-        return chainStub();
+        return !ClientRules.members.has(key) && /^add[A-Z]/.test(key) ? record(key, false) : undefined;
       },
-      // `"addFilePanel" in client` is a guard too: true only for methods the app at this version defines.
-      has: (_, key) => typeof key === "string" && (ClientRules.methods.has(key) ? rules.has(key) : !/^add[A-Z]/.test(key)),
+      // `"addFilePanel" in client` is a guard too: true only for members the app at this version defines.
+      has: (target, key) => (typeof key === "string" && rules.has(key)) || Reflect.has(target, key),
     },
   );
   let setupError: string | null = null;
   let returned: unknown;
   const asyncErrors: string[] = [];
-  const onRejection = (reason: unknown) => asyncErrors.push(String((reason as Error)?.message ?? reason));
+  const onRejection = (reason: unknown) => {
+    if (!rules.threw(reason)) asyncErrors.push(String((reason as Error)?.message ?? reason));
+  };
   process.on("unhandledRejection", onRejection);
   try {
     returned = setup(client);

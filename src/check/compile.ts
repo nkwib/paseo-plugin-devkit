@@ -121,8 +121,10 @@ export function paseoHostVersion(host: PaseoHost | null): string | undefined {
   try {
     evaluator = readFileSync(join(host.root, "packages/app/src/plugins/evaluate.ts"), "utf8");
   } catch {}
-  for (const [method, { since }] of ClientRules.methods) {
-    if (since && evaluator.includes(`${method}(`) && (!version || !atLeast(version, since))) version = since;
+  // Only registrations: evaluate.ts defines them, while capabilities live in client-runtime.ts.
+  for (const [name, member] of ClientRules.members) {
+    const since = "check" in member ? member.since : undefined;
+    if (since && evaluator.includes(`${name}(`) && (!version || !atLeast(version, since))) version = since;
   }
   return version;
 }

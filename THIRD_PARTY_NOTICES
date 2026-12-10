@@ -20,6 +20,8 @@ under dist/ (for example dist/check/client-rules.js), and the notices are kept.
 
   src/check/client-rules.ts
       packages/app/src/plugins/evaluate.ts
+      packages/app/src/plugins/client-runtime.ts
+      packages/app/src/plugins/actions.ts
       packages/app/src/plugins/icons.ts
       packages/app/src/plugins/themes/index.ts
       packages/app/src/plugins/shortcuts/ids.ts

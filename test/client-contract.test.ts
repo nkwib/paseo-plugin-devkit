@@ -344,6 +344,55 @@ describe("rules provenance", () => {
   });
 });
 
+describe("client capabilities by release (client-runtime.ts and actions.ts, v0.11.2 to v0.20.3)", () => {
+  const subscribe = "client.subscribe({ name: 'events' }, {}, function () {})";
+
+  it.each([
+    ["i18n", "0.12.0", "0.13.0-beta.1", "0.13.0", "client.i18n.locale"],
+    ["composers", "0.15.4", "0.16.0-beta.1", "0.16.0", "client.composers({ scope: 'workspace' })"],
+    ["subscribe", "0.15.4", "0.16.0-beta.1", "0.16.0", subscribe],
+    ["workspaceLayout", "0.18.2", "0.19.0-beta.1", "0.19.0", "client.workspaceLayout('w').open({ panelId: 'p' })"],
+  ])("%s reads as undefined on %s and is there from %s", async (member, below, since, added, use) => {
+    expect([new ClientRules(icons, below).has(member), new ClientRules(icons, since).has(member)]).toEqual([false, true]);
+    const unguarded = await evaluateClientBundle(bundle(use), EXAMPLE, { paseoVersion: below, icons });
+    expect(unguarded).toMatchObject({ setupError: null, contributions: [] });
+    expect(unguarded.contractErrors).toEqual([expect.stringContaining(`Paseo ${below} has no client.${member} (added in ${added}), and the contribution threw: `)]);
+    const guarded = `if (client.${member} !== undefined) ${use}; if ("${member}" in client) ${use}`;
+    expect(await evaluateClientBundle(bundle(guarded), EXAMPLE, { paseoVersion: below, icons })).toMatchObject({ setupError: null, contractErrors: [] });
+    expect(await evaluateClientBundle(bundle(guarded), EXAMPLE, { paseoVersion: since, icons })).toMatchObject({ setupError: null, contractErrors: [] });
+  });
+
+  it("has the 0.11.2 capabilities on every release, hosts included", () => {
+    for (const member of ["paseo", "rpc", "openSettings", "openScreen", "openSurface", "openPanel", "playAudio", "hosts"]) {
+      expect([member, new ClientRules(icons, "0.11.2").has(member)]).toEqual([member, true]);
+    }
+  });
+
+  it("blames a missing member used after setup, in a promise", async () => {
+    const later = await evaluateClientBundle(bundle(`Promise.resolve().then(function () { ${subscribe} })`), EXAMPLE, { paseoVersion: "0.15.4", icons });
+    expect(later).toMatchObject({ setupError: null, contractErrors: [expect.stringContaining("Paseo 0.15.4 has no client.subscribe (added in 0.16.0)")] });
+  });
+
+  it("reads a name outside the context as undefined, like the app's plain object", async () => {
+    const probe = await evaluateClientBundle(
+      bundle('if (client.notifications !== undefined || "navigation" in client || typeof client.toString !== "function" || !("rpc" in client)) throw new Error("not like the app")'),
+      EXAMPLE,
+      { icons },
+    );
+    expect(probe).toMatchObject({ setupError: null, contractErrors: [] });
+    const called = await evaluateClientBundle(bundle("client.navigate('/')"), EXAMPLE, { icons });
+    expect(called.contractErrors).toEqual([expect.stringMatching(/^client\.navigate is not part of the app's plugin client context, and the contribution threw: /)]);
+  });
+
+  it("warns when the range admits an app that predates a capability the client uses", async () => {
+    const dir = scratch("ppd-capability-");
+    writeFileSync(join(dir, "paseo-plugin.json"), JSON.stringify({ id: "capability", requirements: { paseo: ">=0.18.0" } }));
+    expect(clientContract({ kind: "app", app: "", resources: "", helper: "", version: "0.19.0" }, dir).oldest).toEqual({ version: "0.18.0", key: "paseo", range: ">=0.18.0" });
+    const evaluation = await evaluateClientBundle(bundle("client.workspaceLayout('w')"), EXAMPLE, { paseoVersion: "0.18.0", icons });
+    expect(evaluation.contractErrors).toEqual([expect.stringContaining("Paseo 0.18.0 has no client.workspaceLayout (added in 0.19.0)")]);
+  });
+});
+
 describe("client methods added after 0.15.4 (evaluate.ts at v0.20.3)", () => {
   const action = (patch: Record<string, unknown> = {}) => ({ id: "list.next", title: "Next", context: "workspace", run: Component, ...patch });
   const keybinding = (patch: Record<string, unknown> = {}) => ({ action: "list.next", combo: "Cmd+J", ...patch });
