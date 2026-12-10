@@ -65,10 +65,16 @@ export const APP_PLUGINS = "app.asar/node_modules/@getpaseo/server/dist/server/s
 /** The functions scripts/host-compile.mjs needs from those modules. */
 export const HOST_COMPILE_EXPORTS = ["readPluginManifest", "compilePlugin", "evaluateBundle"] as const;
 
+/**
+ * The Electron helpers, preferred first. Since 0.20.0 (#11958) plugin runtimes run under "Paseo Helper (Plugin)",
+ * the only helper signed to load third-party native .node addons (packages/desktop/bin/paseo).
+ */
+const APP_HELPERS = ["Paseo Helper (Plugin)", "Paseo Helper"].map((name) => `Contents/Frameworks/${name}.app/Contents/MacOS/${name}`);
+
 export function paseoAppAt(app: string): PaseoApp | null {
   const resources = join(app, "Contents/Resources");
-  const helper = join(app, "Contents/Frameworks/Paseo Helper.app/Contents/MacOS/Paseo Helper");
-  if (!existsSync(join(resources, "app.asar")) || !existsSync(helper)) return null;
+  const helper = APP_HELPERS.map((path) => join(app, path)).find(existsSync);
+  if (!existsSync(join(resources, "app.asar")) || !helper) return null;
   const plist = existsSync(join(app, "Contents/Info.plist")) ? readFileSync(join(app, "Contents/Info.plist"), "utf8") : "";
   const version = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? null;
   return { app: resolve(app), resources, helper, version };

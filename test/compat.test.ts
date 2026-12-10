@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { APP_PLUGINS, compileWithHost, type PaseoHost } from "../src/check/compile.ts";
+import { APP_PLUGINS, compileWithHost, paseoAppAt, type PaseoHost } from "../src/check/compile.ts";
 import { iconListProblem } from "../src/check/lucide.ts";
 import { ISSUES_URL, layoutMismatch, VERIFIED_PASEO, versionNote } from "../src/compat.ts";
 import { EXAMPLE, ROOT, scratch } from "./helpers.ts";
@@ -57,6 +57,21 @@ describe("an app whose bundle layout differs", () => {
     expect(result.stage).toBe("load");
     expect(result.error).toContain("could not load Paseo's plugin compiler");
     expect(result.error).toContain("do not export readPluginManifest, compilePlugin, evaluateBundle");
+  });
+
+  it("runs the host under the Plugin Helper when the app has one (0.20.0), else the plain helper", () => {
+    const { app } = fakeApp("0.20.0");
+    expect(paseoAppAt(app)).toBeNull();
+    const helper = (name: string) => {
+      const path = join(app, `Contents/Frameworks/${name}.app/Contents/MacOS/${name}`);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "");
+      return path;
+    };
+    const plain = helper("Paseo Helper");
+    expect(paseoAppAt(app)?.helper).toBe(plain);
+    const plugin = helper("Paseo Helper (Plugin)");
+    expect(paseoAppAt(app)?.helper).toBe(plugin);
   });
 
   it("says why the app's icon list is not used", () => {
