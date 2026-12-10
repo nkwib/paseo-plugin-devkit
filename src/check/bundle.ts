@@ -139,18 +139,26 @@ export function evaluateServerBundle(bundle: string, pluginDir: string, override
   const evalMs = Math.round(performance.now() - started);
   const handlers = new Map<string, Handler>();
   const registrations: string[] = [];
+  // server.notifications is an object, not a registrar, since 0.18.0 (#10888): packages/plugin/src/server/contracts.ts.
+  const notifications = {
+    send: async () => {
+      registrations.push("notifications.send");
+      return { status: "sent", notificationId: "ppd-check" };
+    },
+  };
   const server = new Proxy(
     {},
     {
-      get: (_, key) =>
-        typeof key === "string"
-          ? (first: { name?: string } | string, handler: Handler) => {
-              registrations.push(key);
-              if (key === "handle") handlers.set(typeof first === "string" ? first : String(first?.name), handler);
-              if (key === "registerSettings") return settingsHandle(first);
-              return () => {};
-            }
-          : undefined,
+      get: (_, key) => {
+        if (key === "notifications") return notifications;
+        if (typeof key !== "string") return undefined;
+        return (first: { name?: string } | string, handler: Handler) => {
+          registrations.push(key);
+          if (key === "handle") handlers.set(typeof first === "string" ? first : String(first?.name), handler);
+          if (key === "registerSettings") return settingsHandle(first);
+          return () => {};
+        };
+      },
     },
   );
   const cleanup = setup(server);

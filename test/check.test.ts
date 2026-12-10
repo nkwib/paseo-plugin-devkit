@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateServerBundle } from "../src/check/bundle.ts";
-import { compileLikePaseo, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
+import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoSource } from "../src/check/compile.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
 import { manifestFindings } from "../src/check/manifest.ts";
@@ -16,6 +16,15 @@ const SETTINGS = join(FIXTURES, "settings-handle");
 const PASEO_SOURCE = findPaseoSource();
 const PASEO_APP = findPaseoApp();
 const HERMES = findHermes(GOOD);
+
+/** The example plugin with a setup that sends a notification (server.notifications, Paseo 0.18.0). */
+function notifyingPlugin(): string {
+  const dir = join(scratch("ppd-notify-"), "plugin");
+  cpSync(GOOD, dir, { recursive: true });
+  const server = join(dir, "index.server.ts");
+  writeFileSync(server, readFileSync(server, "utf8").replace("  server.handle(", '  void server.notifications.send({ title: "Hello", body: "loaded" });\n  server.handle('));
+  return dir;
+}
 
 describe("bundle requires", () => {
   it("lists runtime requires and flags modules outside the host lists", () => {
@@ -32,6 +41,19 @@ describe("compiled fixtures", () => {
     expect([...evaluation.handlers.keys()]).toEqual(["hello.greet"]);
     expect(await evaluation.handlers.get("hello.greet")!({ name: "you" }, {})).toMatchObject({ text: expect.stringMatching(/^Hello, you!/), count: 1 });
   });
+
+  it("gives the server a notifications object whose send works during setup and is recorded", async () => {
+    const dir = notifyingPlugin();
+    const evaluation = evaluateServerBundle(await compileLikePaseo(join(dir, "index.server.ts"), "server"), dir);
+    expect(evaluation.contractErrors).toEqual([]);
+    expect(evaluation.registrations).toEqual(["notifications.send", "handle"]);
+  });
+
+  it.skipIf(!PASEO_APP)("gives the server a notifications object under the installed Paseo app too", async () => {
+    const result = await compileWithHost(notifyingPlugin(), { kind: "app", ...PASEO_APP! });
+    expect(result.error).toBeUndefined();
+    expect(result.registrations).toEqual(["notifications.send", "handle"]);
+  }, 120_000);
 
   it("records client contributions and their icons under stub host modules", async () => {
     const evaluation = await evaluateClientBundle(await compileLikePaseo(join(GOOD, "index.client.tsx"), "client"), GOOD);
