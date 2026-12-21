@@ -1,7 +1,7 @@
-// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 8fab148489763598fcc7fbf32ec7c0b035861592:
-//   packages/app/src/plugins/{evaluate.ts, client-runtime.ts, actions.ts, icons.ts, themes/index.ts, shortcuts/ids.ts},
-//   packages/app/src/keyboard/shortcut-string.ts, packages/plugin/src/icons.ts
-// That is tag v0.20.3; a rule added after v0.15.4 applies from the first release that has it. The 0.13 to 0.15.4 rules
+// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b:
+//   packages/app/src/plugins/{evaluate.ts, client-runtime.ts, actions.ts, icons.ts, themes/index.ts, themes/palette.ts,
+//   shortcuts/ids.ts}, packages/app/src/keyboard/shortcut-string.ts, packages/plugin/src/icons.ts
+// That is tag v0.22.2; a rule added after v0.15.4 applies from the first release that has it. The 0.13 to 0.15.4 rules
 // are from commit d34d17a9072149320ace35ec2a2e5c7dcd992cb3 (v0.13.0), the pre-0.13 rules from commit
 // 9bd58f66b2dfc195898bf1178e84f02933c0d41e, whose evaluate.ts is the one released in 0.11.2 and 0.12.0.
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
@@ -20,7 +20,7 @@ import { VERIFIED_PASEO } from "../compat.ts";
 
 /** The release the 0.13 rules were copied from, and the last release whose rule sources were read. */
 export const RULES_CAPTURED = "0.13.0";
-export const RULES_CONFIRMED_THROUGH = "0.20.3";
+export const RULES_CONFIRMED_THROUGH = "0.22.3";
 /** The 0.13.0 rule sources are byte-identical through this release; 0.16.0-beta.1 changed them. */
 const RULES_013_CONFIRMED_THROUGH = "0.15.4";
 
@@ -33,11 +33,13 @@ const RULES_013_CONFIRMED_THROUGH = "0.15.4";
  * digest here and set RULES_CONFIRMED_THROUGH to the release that was read.
  */
 export const RULES_SOURCES: Readonly<Record<string, string>> = {
-  "packages/app/src/plugins/evaluate.ts": "ae1ed785c123495546586ad7c6e0bd4ba8e62227d2bd295822b2f939463c2d24",
-  "packages/app/src/plugins/client-runtime.ts": "e6e048b9a90e79907d58aab3ac615035d920c602c2e0be2f85f9df09894ea732",
+  "packages/app/src/plugins/evaluate.ts": "e62bf089f7cf7855e6cc662ee157c96058dd6d6556dd372c5518cc78705c5ec4",
+  "packages/app/src/plugins/client-runtime.ts": "61cbb8e20e7e92a759ab9977d13b3e878bb837bf35d479c410ba45ffb53e0988",
   "packages/app/src/plugins/actions.ts": "35587146cdc4d0f9380d70cf4dc2dda5f804cdff24e8508b30eecbb660fd3f74",
-  "packages/app/src/plugins/icons.ts": "f3c837ad424b9d4cd79d4a073c6bfde0c1df5ac331a6d64f0c1c00f0d508cae9",
-  "packages/app/src/plugins/themes/index.ts": "78192a909c74ced57fc6314ba1bc2303608a87924531ddceac2b5957e4826a21",
+  "packages/app/src/plugins/icons.ts": "6a9e6af414986e9f3f7272aa2210073d16d9764bea54abc99d5262e6c47595bf",
+  "packages/app/src/plugins/themes/index.ts": "d60d788a6e5d852da24130ac253ad8064e5491800e6706076ed162cca4dfd501",
+  // The theme schema moved here from themes/index.ts in 0.21.0.
+  "packages/app/src/plugins/themes/palette.ts": "42890a78957d9b8864315dc0adf816ef9ba2f9beefef00467935d3db9485cbbb",
   "packages/plugin/src/icons.ts": "a63be14cdcf53e56871178cade18e30e27fd1009c18be643b969f245be43e04c",
   "packages/app/src/plugins/shortcuts/ids.ts": "33d7fe0b62398596200d91d95e31c992542b9e7395ad72d96a4149471b0ff004",
   "packages/app/src/keyboard/shortcut-string.ts": "fe5fff0ed64959dc6c4e00c6efdde9d22a800f47f0549103861fdfd3dccde62e",
@@ -69,7 +71,7 @@ const THEME_KEYS = ["id", "name", "appearance", "colors"];
 const THEME_APPEARANCES = ["light", "dark"];
 const THEME_COLORS = ["background", "foreground", "raised", "control", "border", "mutedForeground", "ring"];
 const THEME_OPTIONAL_COLORS = ["accent"];
-// themes/index.ts:43-48 at v0.20.3, added in v0.16.0.
+// themes/index.ts:43-48 at v0.20.3, added in v0.16.0; themes/palette.ts:37-42 at v0.22.2.
 const THEME_OPTIONAL_COLORS_0_16 = ["accent", "sidebar", "sidebarHover", "sidebarSelected", "surface3", "surface4", "foregroundExtraMuted"];
 const THEME_NAME_MAX = 60;
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -78,8 +80,9 @@ const HEX_SHAPES = "#rgb, #rrggbb or #rrggbbaa";
 export const CONTRACT_0_13 = "0.13.0-beta.1";
 /** Agent panels, and workspace panels without `context`. */
 export const PANELS_0_13 = "0.13.0-beta.2";
-// The releases below are where evaluate.ts and themes/index.ts first carry each rule, read tag by tag from v0.15.4
-// to v0.20.3. None of them has an earlier prerelease tag with the rule.
+// The releases below are where evaluate.ts and themes/index.ts (themes/palette.ts from 0.21.0) first carry each
+// rule, read tag by tag from v0.15.4 to v0.22.2. None of them has an earlier prerelease tag with the rule unless
+// noted.
 /** Composer items, New workspace items and sidebar views. */
 export const SURFACES_0_16 = "0.16.0-beta.1";
 /** Workspace row badges, and six more optional theme colors. Neither is in the 0.16.0 betas. */
@@ -91,6 +94,21 @@ export const WORKSPACE_LAYOUT_0_19 = "0.19.0-beta.1";
 export const ACTIONS_0_20 = "0.20.0";
 /** Not in 0.20.0 to 0.20.2. */
 export const CHAT_FOOTER_0_20_3 = "0.20.3";
+/**
+ * From 0.21.0 the app skips one contribution with a console warning, where it used to throw and drop the whole
+ * client, when a value is one a newer SDK could send: a context, panel location, `when` key or timeline item type it
+ * does not support, a file panel whose only matchers it does not know, a theme its schema refuses, or an action
+ * skipped that way (its keybindings and Command Center items are skipped too). Unknown file matcher and theme keys
+ * are ignored, and an unknown Lucide name is drawn as a fallback (icons.ts). The app also adds client.sidebarView.
+ */
+export const SKIPS_UNSUPPORTED_0_21 = "0.21.0";
+/**
+ * Not in 0.22.0 or 0.22.1, which were cut from a release branch without it. The nightlies from
+ * 0.22.2-nightly.20261219.1 have it (so does 0.21.7-nightly.20261218.2, which this cannot express).
+ */
+export const SIDEBAR_FOOTER_ICON_0_22_2 = "0.22.2-nightly.20261219.1";
+/** Releases that changed a rule without adding a client member, for contractChanges. */
+const RULE_RELEASES = [SKIPS_UNSUPPORTED_0_21];
 const LABEL_ERROR = "Plugin label must be a non-empty string or a translation message";
 const SVG_ICON_MAX_BYTES = 64 * 1024;
 const EXTERNAL_HREF = /\s(?:href|xlink:href)\s*=\s*(?:(["'])(.*?)\1|([^\s>]+))/gi;
@@ -186,10 +204,11 @@ export function hasContract013(version: string): boolean {
 
 /**
  * Whether the app at `newer` judges a client differently from the app at `older`: some member's first release
- * lies in (older, newer]. Every versioned rule is gated on such a release, so this covers them all.
+ * or a rule's (RULE_RELEASES) lies in (older, newer]. Every versioned rule is gated on such a release.
  */
 export function contractChanges(older: string, newer: string): boolean {
-  return [...ClientRules.members.values()].some(({ since }) => since !== undefined && !atLeast(older, since) && atLeast(newer, since));
+  const releases = [...[...ClientRules.members.values()].map(({ since }) => since), ...RULE_RELEASES];
+  return releases.some((since) => since !== undefined && !atLeast(older, since) && atLeast(newer, since));
 }
 
 /**
@@ -209,7 +228,14 @@ function usesMissing(error: unknown, name: string): boolean {
  */
 export class ClientRules {
   readonly errors: string[] = [];
+  /**
+   * What the app (0.21.0 and later) logs with console.warn and works around: a contribution it skips, keys it
+   * ignores, an icon it draws as a fallback. The rest of the client loads.
+   */
+  readonly warnings: string[] = [];
   private readonly ids = new Map<string, Set<string>>();
+  /** Actions skipped for an unsupported context (0.21.0): their ids stay taken, and what runs them is skipped. */
+  private readonly skippedActions = new Set<string>();
   private readonly surfaces = new Set<string>();
   private readonly legacySidebarSurfaces: { id: string; surface: string }[] = [];
   private readonly absentRead = new Set<string>();
@@ -218,6 +244,8 @@ export class ClientRules {
   readonly paseoVersion: string;
   private readonly modern: boolean;
   private readonly flatPanels: boolean;
+  /** The app skips what it does not support instead of rejecting the client (SKIPS_UNSUPPORTED_0_21). */
+  private readonly skips: boolean;
   private readonly isMessage: (value: unknown) => boolean;
 
   /**
@@ -229,6 +257,7 @@ export class ClientRules {
     this.paseoVersion = paseoVersion;
     this.modern = hasContract013(paseoVersion);
     this.flatPanels = atLeast(paseoVersion, PANELS_0_13);
+    this.skips = atLeast(paseoVersion, SKIPS_UNSUPPORTED_0_21);
     this.isMessage = isMessage;
   }
 
@@ -250,6 +279,20 @@ export class ClientRules {
 
   private fail(message: string): void {
     this.errors.push(message);
+  }
+
+  /** The app's console.warn text, without its "[Plugins] " prefix. */
+  private warn(message: string): void {
+    this.warnings.push(message);
+  }
+
+  /**
+   * Skips a contribution (0.21.0): the app warns and records nothing, so its id is free again unless an earlier
+   * contribution holds it (`recorded` is false for a duplicate, which already failed).
+   */
+  private skip(message: string, scope?: string, id?: string, recorded = true): void {
+    if (scope !== undefined && id !== undefined && recorded) this.ids.get(scope)?.delete(id);
+    this.warn(message);
   }
 
   private id(value: unknown, label: string): string | null {
@@ -280,14 +323,21 @@ export class ClientRules {
     return duplicate;
   }
 
-  private unique(scope: string, id: string, duplicate: string): void {
-    if (this.taken(scope, id)) this.fail(`${duplicate}: ${id}`);
+  /** Records `id` in `scope`, failing a duplicate. Returns whether this call recorded it. */
+  private unique(scope: string, id: string, duplicate: string): boolean {
+    if (!this.taken(scope, id)) return true;
+    this.fail(`${duplicate}: ${id}`);
+    return false;
   }
 
-  /** requireAction: an action this plugin added earlier in setup, by its trimmed id. */
-  private knownAction(value: unknown): string | null {
+  /**
+   * resolveRegisteredAction: an action this plugin added earlier in setup, by its trimmed id. From 0.21.0 an action
+   * the app skipped skips the caller too (`skipped`); before, there are none.
+   */
+  private knownAction(value: unknown): { action: string } | { skipped: string } | null {
     const action = text(value);
-    if (this.ids.get("action")?.has(action)) return action;
+    if (this.skippedActions.has(action)) return { skipped: action };
+    if (this.ids.get("action")?.has(action)) return { action };
     this.fail(`Unknown action "${String(value)}": add it with client.addAction first`);
     return null;
   }
@@ -310,11 +360,13 @@ export class ClientRules {
     if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value <= 0)) this.fail(`${owner} minWidth must be a positive finite number`);
   }
 
-  /** The pre-0.13 rule: a Lucide name only. */
+  /** A Lucide name in the app's list. From 0.21.0 an unknown one is drawn as a fallback instead of throwing. */
   private lucide(name: unknown, owner: string): void {
     if (!this.icons) return;
     const icon = text(name);
-    if (!this.icons.has(icon)) this.fail(this.modern ? `${owner} has an invalid icon: unknown Lucide icon "${icon}"` : `Unknown Lucide icon: ${String(name)}`);
+    if (this.icons.has(icon)) return;
+    if (this.skips) this.warn(`${owner} uses unknown Lucide icon "${icon}"; rendering fallback`);
+    else this.fail(this.modern ? `${owner} has an invalid icon: unknown Lucide icon "${icon}"` : `Unknown Lucide icon: ${String(name)}`);
   }
 
   /** The icon rule: before 0.13 a non-empty Lucide name; from 0.13 parsePluginIcon (`serializable` refuses components). */
@@ -334,45 +386,57 @@ export class ClientRules {
   }
 
   /**
-   * The theme shape. The app parses the contribution through a strict zod schema inside `addTheme`, so one bad color,
-   * one missing key or one extra key throws and the whole client is dropped with no theme-specific message. The
-   * pre-0.13 schema differs only in `name`, and 0.16.0 adds six optional colors.
+   * The theme shape. Before 0.21.0 the app parses the contribution through a strict zod schema inside `addTheme`, so
+   * one bad color, one missing key or one extra key throws and the whole client is dropped with no theme-specific
+   * message. From 0.21.0 (themes/palette.ts) the schema strips unknown keys with a warning, and a theme it refuses
+   * is skipped alone. The pre-0.13 schema differs only in `name`, and 0.16.0 adds six optional colors.
    */
-  private theme(id: string, c: Contribution): void {
+  private theme(id: string, c: Contribution, recorded: boolean): void {
+    const problems: string[] = [];
     const extra = Object.keys(c).filter((key) => !THEME_KEYS.includes(key));
-    if (extra.length) this.fail(`Theme ${id} has keys the app does not accept: ${extra.join(", ")}`);
+    if (extra.length && !this.skips) problems.push(`Theme ${id} has keys the app does not accept: ${extra.join(", ")}`);
 
     if (typeof c.name === "string") {
       const name = c.name.trim();
-      if (!name) this.fail(`Theme ${id} has no name`);
-      else if (name.length > THEME_NAME_MAX) this.fail(`Theme ${id} has a name of ${name.length} characters: the app allows ${THEME_NAME_MAX}`);
+      if (!name) problems.push(`Theme ${id} has no name`);
+      else if (name.length > THEME_NAME_MAX) problems.push(`Theme ${id} has a name of ${name.length} characters: the app allows ${THEME_NAME_MAX}`);
     } else if (!(this.modern && this.isMessage(c.name))) {
-      this.fail(`Theme ${id} has no name: ${this.modern ? "expected a string of 1 to 60 characters or a translation message" : "expected a string of 1 to 60 characters"}`);
+      problems.push(`Theme ${id} has no name: ${this.modern ? "expected a string of 1 to 60 characters or a translation message" : "expected a string of 1 to 60 characters"}`);
     }
 
     if (typeof c.appearance !== "string" || !THEME_APPEARANCES.includes(c.appearance)) {
-      this.fail(`Theme ${id} has an invalid appearance: expected "light" or "dark"`);
+      problems.push(`Theme ${id} has an invalid appearance: expected "light" or "dark"`);
     }
 
     const optional = this.at(ROW_BADGES_0_16) ? THEME_OPTIONAL_COLORS_0_16 : THEME_OPTIONAL_COLORS;
     const colors = c.colors;
+    let unknown: string[] = [];
     if (typeof colors !== "object" || colors === null || Array.isArray(colors)) {
-      this.fail(`Theme ${id} has no colors: expected ${THEME_COLORS.join(", ")} and the optional ${optional.join(", ")}`);
-      return;
+      problems.push(`Theme ${id} has no colors: expected ${THEME_COLORS.join(", ")} and the optional ${optional.join(", ")}`);
+    } else {
+      const entries = colors as Record<string, unknown>;
+      const missing = THEME_COLORS.filter((key) => !(key in entries));
+      if (missing.length) problems.push(`Theme ${id} is missing colors: ${missing.join(", ")}`);
+      unknown = Object.keys(entries).filter((key) => !THEME_COLORS.includes(key) && !optional.includes(key));
+      if (unknown.length && !this.skips) problems.push(`Theme ${id} has colors the app does not accept: ${unknown.join(", ")}`);
+      // An optional color left undefined is absent to the schema; a required one left undefined is not a hex color.
+      const invalid = [...THEME_COLORS, ...optional].filter(
+        (key) =>
+          key in entries &&
+          !(optional.includes(key) && entries[key] === undefined) &&
+          !(typeof entries[key] === "string" && HEX_COLOR.test(entries[key] as string)),
+      );
+      if (invalid.length) problems.push(`Theme ${id} has colors that are not hex colors (${HEX_SHAPES}): ${invalid.join(", ")}`);
     }
-    const entries = colors as Record<string, unknown>;
-    const missing = THEME_COLORS.filter((key) => !(key in entries));
-    if (missing.length) this.fail(`Theme ${id} is missing colors: ${missing.join(", ")}`);
-    const unknown = Object.keys(entries).filter((key) => !THEME_COLORS.includes(key) && !optional.includes(key));
-    if (unknown.length) this.fail(`Theme ${id} has colors the app does not accept: ${unknown.join(", ")}`);
-    // An optional color left undefined is absent to the schema; a required one left undefined is not a hex color.
-    const invalid = [...THEME_COLORS, ...optional].filter(
-      (key) =>
-        key in entries &&
-        !(optional.includes(key) && entries[key] === undefined) &&
-        !(typeof entries[key] === "string" && HEX_COLOR.test(entries[key] as string)),
-    );
-    if (invalid.length) this.fail(`Theme ${id} has colors that are not hex colors (${HEX_SHAPES}): ${invalid.join(", ")}`);
+
+    if (!this.skips) {
+      problems.forEach((problem) => this.fail(problem));
+    } else if (problems.length) {
+      this.skip(`Skipping unsupported theme ${id}: ${problems.join("; ")}`, "theme", id, recorded);
+    } else {
+      if (extra.length) this.warn(`Theme ${id} ignored unknown fields: ${extra.join(", ")}`);
+      if (unknown.length) this.warn(`Theme ${id} colors ignored unknown fields: ${unknown.join(", ")}`);
+    }
   }
 
   private sidebarItem(section: "header" | "footer", c: Contribution): void {
@@ -384,12 +448,17 @@ export class ClientRules {
   }
 
   private panel(c: Contribution, context: unknown): void {
+    const contexts = this.flatPanels ? [undefined, "workspace", "agent"] : ["workspace", "agent"];
+    // addWorkspacePanel skips an unsupported context before it reads anything else.
+    if (this.skips && typeof context === "string" && !contexts.includes(context)) {
+      this.skip(`Skipping workspace panel ${String(c.id)}: unsupported context "${context}"`);
+      return;
+    }
     const id = this.id(c.id, "workspace panel id");
     if (!id) return;
-    this.unique("workspace-panel", id, "Duplicate workspace panel");
+    const recorded = this.unique("workspace-panel", id, "Duplicate workspace panel");
     this.label(c.title, `Workspace panel ${id} has no title`);
     this.icon(`Workspace panel ${id}`, c.icon);
-    const contexts = this.flatPanels ? [undefined, "workspace", "agent"] : ["workspace", "agent"];
     if (!contexts.includes(context as string)) this.fail(`Workspace panel ${id} has invalid context`);
     if (!isFunction(c.Component)) this.fail(`Workspace panel ${id} is not a component`);
     const fields = this.at(ACTIONS_0_20);
@@ -400,12 +469,57 @@ export class ClientRules {
     if (c.locations !== undefined) {
       const locations = c.locations;
       if (!Array.isArray(locations) || locations.length === 0) this.fail(`Workspace panel ${id} must support at least one location`);
-      else {
+      else if (!this.skips) {
         for (const location of locations) if (!PANEL_LOCATIONS.includes(location)) this.fail(`Workspace panel ${id} has invalid location: ${String(location)}`);
         if (new Set(locations).size !== locations.length) this.fail(`Workspace panel ${id} has duplicate locations`);
+      } else if (locations.some((location) => typeof location !== "string")) {
+        this.fail(`Workspace panel ${id} has invalid location`);
+      } else if (new Set(locations).size !== locations.length) {
+        this.fail(`Workspace panel ${id} has duplicate locations`);
+      } else {
+        const unsupported = locations.filter((location) => !PANEL_LOCATIONS.includes(location));
+        if (unsupported.length) this.warn(`Workspace panel ${id} ignored unsupported locations: ${unsupported.join(", ")}`);
+        if (unsupported.length === locations.length) {
+          this.skip(`Skipping workspace panel ${id}: no supported locations`, "workspace-panel", id, recorded);
+          return;
+        }
       }
     }
     if (fields) this.minWidth(c.minWidth, `Workspace panel ${id}`);
+  }
+
+  /**
+   * A file panel's `files`. Returns false when the app skips the panel (0.21.0): it ignores matcher keys it does not
+   * know, and a selector left with no extension or filename matchers then skips the panel instead of throwing.
+   */
+  private fileSelector(id: string, files: unknown, recorded: boolean): boolean {
+    const invalid = () => this.fail(`File panel ${id} has invalid selector`);
+    if (!this.skips) {
+      if (!validFileSelector(files)) invalid();
+      return true;
+    }
+    if (!files || typeof files !== "object" || Array.isArray(files)) {
+      invalid();
+      return true;
+    }
+    const { extensions, filenames, ...rest } = files as Record<string, unknown>;
+    const unknown = Object.keys(rest);
+    if (unknown.length) this.warn(`File panel ${id} ignored unknown matcher keys: ${unknown.join(", ")}`);
+    if (extensions === undefined ? unknown.length === 0 : !selectorEntries(extensions, true)) {
+      invalid();
+      return true;
+    }
+    if (filenames !== undefined && !selectorEntries(filenames, false)) {
+      invalid();
+      return true;
+    }
+    if ((Array.isArray(extensions) ? extensions.length : 0) + (Array.isArray(filenames) ? filenames.length : 0) > 0) return true;
+    if (!unknown.length) {
+      invalid();
+      return true;
+    }
+    this.skip(`Skipping file panel ${id}: no supported file matchers`, "file-panel", id, recorded);
+    return false;
   }
 
   /** An id, a duplicate check and a component: composer, New workspace and chat footer items. */
@@ -435,6 +549,11 @@ export class ClientRules {
     ["composers", { since: SURFACES_0_16, capability: "function" }],
     ["subscribe", { since: SURFACES_0_16, capability: "function" }],
     ["workspaceLayout", { since: WORKSPACE_LAYOUT_0_19, capability: "function" }],
+    // evaluate.ts builds it per plugin (sidebar-view/selection.ts): isActive, select, selectDefault, toggle, subscribe.
+    ["sidebarView", { since: SKIPS_UNSUPPORTED_0_21, capability: "object" }],
+    // Runtime fields the app spreads into the context with the rest of client-runtime.ts, like `hosts`.
+    ["lifetimeSignal", { since: SKIPS_UNSUPPORTED_0_21, capability: "object" }],
+    ["sidebarViewStore", { since: SKIPS_UNSUPPORTED_0_21, capability: "object" }],
     [
       "addSettingsScreen",
       {
@@ -452,6 +571,8 @@ export class ClientRules {
     ["addSurface", { check: (r, _c, args) => r.screen({ id: args[0], title: args[0], Component: args[1] }) }],
     ["addSidebarHeaderItem", { check: (r, c) => r.sidebarItem("header", c) }],
     ["addSidebarFooterItem", { check: (r, c) => r.sidebarItem("footer", c) }],
+    // The footer item rules with an icon presentation; footer icons and footer items share one id namespace.
+    ["addSidebarFooterIcon", { since: SIDEBAR_FOOTER_ICON_0_22_2, check: (r, c) => r.sidebarItem("footer", c) }],
     [
       "addSidebarItem",
       {
@@ -518,10 +639,10 @@ export class ClientRules {
         check: (r, c) => {
           const id = r.id(c.id, "file panel id");
           if (!id) return;
-          r.unique("file-panel", id, "Duplicate file panel");
+          const recorded = r.unique("file-panel", id, "Duplicate file panel");
           r.label(c.title, `File panel ${id} has no title`);
           r.icon(`File panel ${id}`, c.icon);
-          if (!validFileSelector(c.files)) r.fail(`File panel ${id} has invalid selector`);
+          if (!r.fileSelector(id, c.files, recorded)) return;
           if (!isFunction(c.Component)) r.fail(`File panel ${id} is not a component`);
           if (r.at(ACTIONS_0_20)) r.minWidth(c.minWidth, `File panel ${id}`);
         },
@@ -534,9 +655,17 @@ export class ClientRules {
         check: (r, c) => {
           const id = r.bareId(c.id, "action id");
           if (!id) return;
+          // A skipped action keeps its id, so a second addAction with it is still a duplicate.
           r.unique("action", id, "Duplicate action");
           r.label(c.title, `Action ${id} has no title`);
-          if (!ACTION_CONTEXTS.includes(c.context as string)) r.fail(`Action ${id} has invalid context`);
+          if (!ACTION_CONTEXTS.includes(c.context as string)) {
+            if (r.skips && typeof c.context === "string") {
+              r.skippedActions.add(id);
+              r.skip(`Skipping action ${id}: unsupported context "${c.context}"`);
+              return;
+            }
+            r.fail(`Action ${id} has invalid context`);
+          }
           if (c.run !== undefined && !isFunction(c.run)) r.fail(`Action ${id} run must be a function`);
           if (c.icon !== undefined) r.icon(`Action ${id}`, c.icon);
         },
@@ -547,16 +676,31 @@ export class ClientRules {
       {
         since: ACTIONS_0_20,
         check: (r, c) => {
-          const action = r.knownAction(c.action);
+          const resolved = r.knownAction(c.action);
+          if (resolved && "skipped" in resolved) {
+            r.skip(`Skipping keybinding for skipped action "${resolved.skipped}"`);
+            return;
+          }
+          const action = resolved?.action ?? null;
           const id = c.id === undefined ? action : r.bareId(c.id, "keybinding id");
           if (id === null) return;
-          if (r.taken("keybinding", id)) {
+          const duplicate = r.taken("keybinding", id);
+          if (duplicate) {
             r.fail(c.id === undefined ? `Keybinding for ${id} needs its own id: the action's first keybinding already uses "${id}"` : `Duplicate keybinding: ${id}`);
           }
           if (!parsesAsChord(text(c.combo))) r.fail(`Invalid combo for keybinding ${id}: ${String(c.combo)}`);
           const when = c.when;
           if (when === undefined) return;
-          if (typeof when !== "object" || when === null || Object.keys(when).some((key) => key !== "scope")) {
+          if (typeof when !== "object" || when === null || (r.skips && Array.isArray(when))) {
+            r.fail(`Keybinding ${id}: when supports only scope`);
+            return;
+          }
+          const unknown = Object.keys(when).filter((key) => key !== "scope");
+          if (unknown.length && r.skips) {
+            r.skip(`Skipping keybinding ${id}: unsupported when predicate keys (${unknown.join(", ")})`, "keybinding", id, !duplicate);
+            return;
+          }
+          if (unknown.length) {
             r.fail(`Keybinding ${id}: when supports only scope`);
             return;
           }
@@ -571,18 +715,26 @@ export class ClientRules {
         check: (r, c) => {
           const id = r.id(c.id, "Command Center item id");
           if (!id) return;
-          r.unique("command-center", id, "Duplicate Command Center item");
+          const recorded = r.unique("command-center", id, "Duplicate Command Center item");
           // The key's presence picks the branch, even `action: undefined`; so do the fields an action item refuses.
           if (r.at(ACTIONS_0_20) && "action" in c) {
-            r.knownAction(c.action);
+            const resolved = r.knownAction(c.action);
             if (["onSelect", "title", "icon", "context"].some((field) => field in c)) {
               r.fail(`Command Center item ${id} runs an action, so it takes its title, icon and context from the action and has no onSelect`);
+            } else if (resolved && "skipped" in resolved) {
+              r.skip(`Skipping Command Center item ${id} for skipped action "${resolved.skipped}"`, "command-center", id, recorded);
             }
             return;
           }
           r.label(c.title, `Command Center item ${id} has no title`);
           r.icon(`Command Center item ${id}`, c.icon);
-          if (!ACTION_CONTEXTS.includes(c.context as string)) r.fail(`Command Center item ${id} has invalid context`);
+          if (!ACTION_CONTEXTS.includes(c.context as string)) {
+            if (r.skips && typeof c.context === "string") {
+              r.skip(`Skipping Command Center item ${id}: unsupported context "${c.context}"`, "command-center", id, recorded);
+              return;
+            }
+            r.fail(`Command Center item ${id} has invalid context`);
+          }
           if (!isFunction(c.onSelect)) r.fail(`Command Center item ${id} has no callback`);
         },
       },
@@ -593,9 +745,15 @@ export class ClientRules {
         check: (r, c) => {
           const name = r.id(c.name, "client slash command name");
           if (!name) return;
-          r.unique("slash-command", name, "Duplicate client slash command");
+          const recorded = r.unique("slash-command", name, "Duplicate client slash command");
           r.label(c.description, `Client slash command ${name} has no description`);
-          if (c.context !== "workspace" && c.context !== "agent") r.fail(`Client slash command ${name} has invalid context`);
+          if (c.context !== "workspace" && c.context !== "agent") {
+            if (r.skips && typeof c.context === "string") {
+              r.skip(`Skipping client slash command ${name}: unsupported context "${c.context}"`, "slash-command", name, recorded);
+              return;
+            }
+            r.fail(`Client slash command ${name} has invalid context`);
+          }
           if (!isFunction(c.onSubmit)) r.fail(`Client slash command ${name} has no callback`);
           if (typeof c.argumentHint !== "string" && !(r.modern && r.isMessage(c.argumentHint))) {
             r.fail(r.modern ? LABEL_ERROR : `Client slash command ${name} has no argumentHint string`);
@@ -624,8 +782,7 @@ export class ClientRules {
         check: (r, c) => {
           const id = r.id(c.id, "theme id");
           if (!id) return;
-          r.unique("theme", id, "Duplicate theme");
-          r.theme(id, c);
+          r.theme(id, c, r.unique("theme", id, "Duplicate theme"));
         },
       },
     ],
@@ -636,11 +793,17 @@ export class ClientRules {
         check: (r, c) => {
           const id = r.id(c.id, "timeline transformer id");
           if (!id) return;
-          r.unique("timeline-transformer", id, "Duplicate timeline transformer");
+          const recorded = r.unique("timeline-transformer", id, "Duplicate timeline transformer");
           const itemType = (c.query as { itemType?: unknown } | undefined)?.itemType;
           const itemTypes = r.modern ? [...TIMELINE_ITEM_TYPES, "notification"] : TIMELINE_ITEM_TYPES;
           if (typeof itemType !== "string") r.fail(`Timeline transformer ${id} has no item type`);
-          else if (!itemTypes.includes(itemType)) r.fail(`Timeline transformer ${id} has invalid item type: ${itemType}`);
+          else if (!itemTypes.includes(itemType)) {
+            if (r.skips) {
+              r.skip(`Skipping timeline transformer ${id}: unsupported item type "${itemType}"`, "timeline-transformer", id, recorded);
+              return;
+            }
+            r.fail(`Timeline transformer ${id} has invalid item type: ${itemType}`);
+          }
           if (!isFunction(c.transform)) r.fail(`Timeline transformer ${id} has no transform`);
           if (c.id !== id) r.fail(`Invalid timeline transformer id: ${String(c.id)}`);
         },

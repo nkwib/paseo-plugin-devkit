@@ -143,12 +143,12 @@ Every command has `ppd <command> --help`.
 
 | Check | How |
 | --- | --- |
-| Compile | Paseo's own `compilePlugin`, from the installed app or `PASEO_SOURCE`; an esbuild replica (labeled `APPROXIMATION`) with the build options of the checked release only when neither is found; on 0.20.3 its client bundle matches the app's byte for byte. Compile errors carry file:line:col. |
+| Compile | Paseo's own `compilePlugin`, from the installed app or `PASEO_SOURCE`; an esbuild replica (labeled `APPROXIMATION`) with the build options of the checked release only when neither is found; on 0.22.2 its client bundle matches the app's byte for byte. Compile errors carry file:line:col. |
 | Client modules | Bundle requires only host-provided modules; no gesture handler, reanimated, safe-area or Lucide imports. |
 | Server bundle | Requires only host modules and Node built-ins; evaluated in a child process (Paseo's evaluator inside the 120 s compile step with the app or a checkout, a replica with a 30 s limit on the approximation); registered RPCs listed; the returned cleanup is called and handles it leaves open (servers, timers) are warnings. A `process.exit` or a hang fails. The contribution gets the server context the daemon passes at the checked version: a member that version lacks (`server.addHook` before 0.15) is undefined, and when `requirements.paseo` admits a daemon without a member the plugin reads, that is a warning. |
-| Client eval | Factory runs in a child process against stub host modules, with the registration rules of the checked Paseo version (the app's or checkout's; without either, the oldest release that `requirements.app`, else `requirements.paseo`, admits): ids, contexts, labels, callbacks, duplicates, icons, file panel selectors, cleanup. A method or other client member that version lacks (`client.subscribe` before 0.16, `client.workspaceLayout` before 0.19) is undefined, as are names outside the client context, as in the app. Any violation fails, because the app then drops the whole client. When the range admits an older release whose rules reject the client, that is a warning. |
+| Client eval | Factory runs in a child process against stub host modules, with the registration rules of the checked Paseo version (the app's or checkout's; without either, the oldest release that `requirements.app`, else `requirements.paseo`, admits): ids, contexts, labels, callbacks, duplicates, icons, file panel selectors, cleanup. A method or other client member that version lacks (`client.subscribe` before 0.16, `client.workspaceLayout` before 0.19) is undefined, as are names outside the client context, as in the app. Any violation fails, because the app then drops the whole client. From 0.21.0 the app skips one contribution it cannot place (an unknown context, panel location, `when` key, timeline item type or file matcher, or a theme its schema refuses) and keeps the rest, so those are warnings. When the range admits an older release whose rules reject the client, that is a warning. |
 | Hermes | No class syntax; `hermesc` parse and a smoke run in the Hermes VM when the binaries are found. |
-| Icons | Every contribution icon exists in the app's Lucide set (read from the app bundle). |
+| Icons | Every contribution icon exists in the app's Lucide set (read from the app bundle). An unknown name fails before 0.21.0 and is a warning from 0.21.0, where the app draws a fallback. |
 | Size, deps, boundaries | Bundle sizes, runtime deps in `dependencies`, client/server import boundaries, `@types/node` range. |
 
 ### In your test suite
@@ -269,7 +269,7 @@ It also has a weekly job that checks out Paseo main, sets `PASEO_SOURCE` and run
 
 ## Compatibility
 
-Verified on macOS with Paseo 0.20.3 (desktop app compiler, CLI and served web UI). CI runs on Linux without Paseo, where daemon tests skip and `ppd check` runs as an approximation. The file-panel lifecycle test uses a real isolated daemon and Chrome; it does not verify the native iOS or Android app.
+Verified on macOS with Paseo 0.22.2 (desktop app compiler, CLI and served web UI). CI runs on Linux without Paseo, where daemon tests skip and `ppd check` runs as an approximation. The file-panel lifecycle test uses a real isolated daemon and Chrome; it does not verify the native iOS or Android app.
 
 ### React Native, React and Dependabot
 
@@ -309,11 +309,11 @@ Review a series upgrade explicitly when the supported host and its React/SDK con
 - Without the Paseo app or `PASEO_SOURCE` (Linux CI) the compile is an approximation and icon names are checked only against the plugin's own `lucide-react-native`, if any.
 - Time limits are 30 s per evaluated bundle and 120 s for the real compile, server evaluation included. There is no CLI flag; `runChecks` and `describeHostContract` take `evalTimeoutMs` and `compileTimeoutMs`.
 - The 32 MiB relay budget comes from field experience, not from Paseo source; direct connections allow 100 MiB.
-- `ppd web` needs Google Chrome or a Playwright Chromium matching `playwright-core`. Its selectors were exercised on Paseo 0.20.3 and may need updates when the app changes.
+- `ppd web` needs Google Chrome or a Playwright Chromium matching `playwright-core`. Its selectors were exercised on Paseo 0.22.2 and may need updates when the app changes.
 - No iOS command: the simulator build is manual (see the skill). No multi-touch injection for Android.
 - `ppd release` and `ppd registry update` are tested against local Git repos and a stub validator, not yet end to end against GitHub and the live registry.
 - The daemon end-to-end tests are opt-in (`PPD_E2E=1 npm test`, `PPD_E2E_PORT` to pin the port) because CI has no Paseo CLI.
-- macOS and Linux only. Tested on macOS with Paseo 0.20.3 (see [Compatibility](#compatibility)).
+- macOS and Linux only. Tested on macOS with Paseo 0.22.2 (see [Compatibility](#compatibility)).
 
 ## Roadmap
 

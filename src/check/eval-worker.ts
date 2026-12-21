@@ -52,6 +52,7 @@ try {
       icons: evaluation.icons,
       setupError: evaluation.setupError,
       contractErrors: evaluation.contractErrors,
+      contractWarnings: evaluation.contractWarnings,
       ...(evaluation.setupError ? { cleanupError: null, leaks: [] } : await runCleanup(evaluation.cleanup, baseline)),
     };
   }

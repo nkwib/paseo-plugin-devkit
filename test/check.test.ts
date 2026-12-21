@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertWithinRpcBudget, measureRpc } from "../src/check/budget.ts";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, evaluateClientBundle, evaluateFactory, evaluateServerBundle } from "../src/check/bundle.ts";
-import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion } from "../src/check/compile.ts";
+import { atLeast, SKIPS_UNSUPPORTED_0_21 } from "../src/check/client-rules.ts";
+import { compileLikePaseo, compileWithHost, findPaseoApp, findPaseoHost, findPaseoSource, fixHermesInterop, paseoHostVersion } from "../src/check/compile.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "../src/check/hermes.ts";
 import { runChecks } from "../src/check/index.ts";
 import { manifestFindings } from "../src/check/manifest.ts";
@@ -17,6 +18,8 @@ const PASEO_SOURCE = findPaseoSource();
 const PASEO_APP = findPaseoApp();
 const HOST = findPaseoHost();
 const HERMES = findHermes(GOOD);
+/** What a host does with an unknown Lucide name in a contribution: throws before 0.21.0, draws a fallback from it. */
+const unknownIconStatus = (host: ReturnType<typeof findPaseoHost>) => (atLeast(paseoHostVersion(host) ?? "0.0.0", SKIPS_UNSUPPORTED_0_21) ? "warn" : "fail");
 
 /** The example plugin with a setup that sends a notification (server.notifications, Paseo 0.18.0). */
 function notifyingPlugin(): string {
@@ -78,6 +81,17 @@ describe("compiled fixtures", () => {
     expect(await compile("0.15.0-beta.1")).toContain("value:from[key]");
     expect(await compile("0.18.0")).toContain('"<svg></svg>"');
     expect(await compile("0.20.3", "server")).toContain("get: ((k) => () => from[k])(key)");
+    expect(await compile("0.22.2", "server")).toContain("get: ((k) => () => from[k])(key)");
+  });
+
+  it("rewrites only esbuild's interop helper from 0.22.2, suffixed names included, like compiler-build.ts", () => {
+    const helper = "    __defProp2(to2, key2, { get: () => from2[key2], enumerable: !(desc = __getOwnPropDesc(from2, key2)) || desc.enumerable });";
+    const own = 'const getter = { get: () => from[key] };';
+    const code = `${own}\n${helper}\n${helper}`;
+    expect(fixHermesInterop(code, "0.22.2")).toBe(`${own}\n${helper.replace("() => from2[key2]", "((k) => () => from2[k])(key2)")}\n${helper}`);
+    expect(fixHermesInterop(code, "0.22.2-nightly.20261220.2")).toBe(fixHermesInterop(code, "0.22.2"));
+    // 0.22.1 and earlier rewrite every unsuffixed match, the plugin's own code included, and miss the suffixed helper.
+    expect(fixHermesInterop(code, "0.22.1")).toBe(`const getter = { get: ((k) => () => from[k])(key) };\n${helper}\n${helper}`);
   });
 
   // The approximation's drift alarm: the weekly job runs this against Paseo main through PASEO_SOURCE.
@@ -106,8 +120,12 @@ describe("compiled fixtures", () => {
       "client.addSidebarWidget is not part of the app's plugin client context (calling it throws)",
       "Plugin contribution must return a cleanup function",
     ]);
-    const icon = await evaluateClientBundle(bundle.replace("Bad_Id", "panel"), GOOD, { icons: new Set(["Hand"]) });
+    const icon = await evaluateClientBundle(bundle.replace("Bad_Id", "panel"), GOOD, { icons: new Set(["Hand"]), paseoVersion: "0.20.3" });
     expect(icon.contractErrors).toContain('Workspace panel panel has an invalid icon: unknown Lucide icon "HandWave"');
+    // From 0.21.0 the app draws a fallback icon and keeps the panel.
+    const fallback = await evaluateClientBundle(bundle.replace("Bad_Id", "panel"), GOOD, { icons: new Set(["Hand"]), paseoVersion: "0.21.0" });
+    expect(fallback.contractErrors).not.toContain('Workspace panel panel has an invalid icon: unknown Lucide icon "HandWave"');
+    expect(fallback.contractWarnings).toEqual(['Workspace panel panel uses unknown Lucide icon "HandWave"; rendering fallback']);
   });
 
   it("throws the app's error for a module the host does not provide", async () => {
@@ -136,8 +154,10 @@ describe("runChecks", () => {
     expect(good.find((r) => r.id === "approx-compile")).toBeUndefined();
     expect(good.find((r) => r.id === "lucide-icons")).toMatchObject({ status: "pass", message: expect.stringMatching(/\d{4} Lucide icons of the Paseo/) });
     const bad = await runChecks(BAD, { paseoSource: null });
-    expect(bad.find((r) => r.id === "lucide-icons")).toMatchObject({ status: "fail", message: expect.stringContaining("NotARealIconName") });
-    // The message is the installed app's: "Unknown Lucide icon: X" before 0.13, "... has an invalid icon: unknown Lucide icon "X"" from 0.13.
+    const app = findPaseoHost({ paseoSource: null });
+    expect(bad.find((r) => r.id === "lucide-icons")).toMatchObject({ status: unknownIconStatus(app), message: expect.stringContaining("NotARealIconName") });
+    // The message is the installed app's: "Unknown Lucide icon: X" before 0.13, "... has an invalid icon: unknown Lucide icon "X"" from 0.13,
+    // "... uses unknown Lucide icon "X"; rendering fallback" from 0.21.0, next to the 0.11.0 error the fixture's range admits.
     expect(bad.find((r) => r.id === "client-eval")?.details?.some((detail) => /unknown Lucide icon:? "?NotARealIconName/i.test(detail))).toBe(true);
   }, 120_000);
 
@@ -171,7 +191,8 @@ describe("runChecks", () => {
     expect(good.find((r) => r.id === "paseo-compile")?.status).toBe("pass");
     expect(good.find((r) => r.id === "lucide-icons")?.status).toBe("pass");
     const bad = await runChecks(BAD, { paseoSource: PASEO_SOURCE });
-    expect(bad.find((r) => r.id === "lucide-icons")).toMatchObject({ status: "fail", message: expect.stringContaining("NotARealIconName") });
+    const status = unknownIconStatus(findPaseoHost({ paseoSource: PASEO_SOURCE }));
+    expect(bad.find((r) => r.id === "lucide-icons")).toMatchObject({ status, message: expect.stringContaining("NotARealIconName") });
   }, 300_000);
 });
 
@@ -266,6 +287,20 @@ describe("manifest rules (vendored from Paseo's manifest.ts)", () => {
     ]);
     expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.11.2", apps: ">=1" } }).errors).toEqual([
       'unknown requirement "apps": requirements is strict and accepts only "paseo" and "app"',
+    ]);
+  });
+
+  it("warns instead about an unknown requirement when every daemon the range admits strips it (0.21.0)", () => {
+    expect(manifestFindings({ id: "hello", requirements: { paseo: ">=0.21.0", apps: ">=1" } })).toEqual({
+      errors: [],
+      warnings: ['unknown requirement "apps": Paseo 0.21.0 and later ignore it and read only "paseo" and "app"'],
+    });
+    expect(manifestFindings({ id: "hello", requirements: { paseo: "^0.20.3 || >=0.22.0", apps: ">=1" } }).errors).toEqual([
+      'unknown requirement "apps": requirements is strict and accepts only "paseo" and "app"',
+    ]);
+    expect(manifestFindings({ id: "hello", requirements: { apps: ">=1" } }).errors).toEqual([
+      'unknown requirement "apps": requirements is strict and accepts only "paseo" and "app"',
+      "missing requirements.paseo",
     ]);
   });
 });

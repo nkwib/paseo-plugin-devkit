@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Fixed
+
+- `client-eval` follows Paseo 0.21.0, which skips one contribution with a console warning where it used to drop the whole client: a context, panel location, keybinding `when` key or timeline item type it does not support, a file panel left with no matcher it knows, a theme its schema refuses, and the keybindings and Command Center items of a skipped action. Unknown theme and file matcher keys are ignored. On 0.21.0 and later these are warnings; a range that admits an older app still warns that it rejects the client.
+- An unknown Lucide name in a contribution is a `lucide-icons` warning on Paseo 0.21.0 and later, which draw a fallback icon. It still fails on older releases.
+- `manifest` warns instead of failing on an unknown `requirements` key when `requirements.paseo` admits only 0.21.0 and later, whose daemons ignore it.
+- `client-eval` knows `client.sidebarView`, `client.lifetimeSignal` and `client.sidebarViewStore` (0.21.0) and `client.addSidebarFooterIcon` (0.22.2), each undefined on older releases as in the app.
+- The approximate compile applies the 0.22.2 interop rewrite, which matches only esbuild's helper, once, suffixed names included.
+
+### Changed
+
+- Verified on Paseo 0.22.3: the rules and the server context are unchanged from 0.22.2, and the daemon, compiler and web UI were last run end to end on 0.22.2.
+
 ## 0.5.0 (2026-12-10)
 
 - docs: client and server contracts by release, agent-hook needs 0.16, Agent MCP route off

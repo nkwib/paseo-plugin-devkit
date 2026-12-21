@@ -1,7 +1,7 @@
-// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 8fab148489763598fcc7fbf32ec7c0b035861592:
+// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b:
 //   packages/server/src/server/plugins/compiler-build.ts (compileTarget build options, fixHermesInteropLoopBinding,
 //   minifyClientBundle, wrapCommonJsBundle)
-// That is tag v0.20.3. The pre-0.18.0 interop rewrite (makeHermesInteropEager) is from commit
+// That is tag v0.22.2. The pre-0.18.0 interop rewrite (makeHermesInteropEager) is from commit
 // 9bd58f66b2dfc195898bf1178e84f02933c0d41e, packages/server/src/server/plugins/compiler.ts.
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the build runs on the devkit's own esbuild without Paseo's import-boundary plugin, metafile dependency
@@ -150,20 +150,27 @@ export function describeHost(host: PaseoHost): string {
   return host.kind === "app" ? `Paseo ${host.version ?? "?"} app (${host.app})` : `Paseo source checkout (${host.root})`;
 }
 
-// The release that added each step, read in compiler.ts and compiler-build.ts from v0.11.2 to v0.20.3.
+// The release that added each step, read in compiler.ts and compiler-build.ts from v0.11.2 to v0.22.2.
 /** `import icon from "./icon.svg"` yields the markup, for an inline `{ svg }` icon. */
 const SVG_LOADER_0_13 = "0.13.0-beta.1";
 /** Client bundles are minified (whitespace and syntax, not identifiers). Not in 0.14.0. */
 const CLIENT_MINIFY_0_15 = "0.15.0-beta.1";
 /** Host module getters stay lazy, bound per key; before, they were made eager. */
 const LAZY_INTEROP_0_18 = "0.18.0";
+/**
+ * The rewrite matches only esbuild's own helper, once, with the suffixed names esbuild gives it when a plugin global
+ * collides (`__defProp2(to2, key2, ...`). Not in 0.22.0 or 0.22.1; on main from 0.22.2-nightly.20261220.2.
+ */
+const HELPER_INTEROP_0_22_2 = "0.22.2-nightly.20261220.2";
+const ESBUILD_INTEROP_GETTER = /^([ \t]+__defProp\d*\(to\d*, (key\d*), \{ get: )\(\) => (from\d*)\[\2\](?=, enumerable:)/m;
 
 function wrapCommonJs(code: string): string {
   return `(function(require) {\nconst module = { exports: {} };\nconst exports = module.exports;\n${code}\nreturn module.exports;\n})`;
 }
 
 /** Hermes reads esbuild's interop getters with the final loop binding, so every named import would be the last export. */
-function fixHermesInterop(code: string, paseoVersion: string): string {
+export function fixHermesInterop(code: string, paseoVersion: string): string {
+  if (atLeast(paseoVersion, HELPER_INTEROP_0_22_2)) return code.replace(ESBUILD_INTEROP_GETTER, "$1((k) => () => $3[k])($2)");
   return atLeast(paseoVersion, LAZY_INTEROP_0_18)
     ? code.replaceAll("get: () => from[key]", "get: ((k) => () => from[k])(key)")
     : code.replaceAll("get: () => from[key]", "value: from[key]");

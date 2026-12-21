@@ -71,7 +71,7 @@ function forgetDaemon(name: string): void {
  * Agent tools go off with `daemon.mcp.enabled: false`, which also makes the Agent MCP route (`/mcp/agents`) answer
  * 404. Its 0.19.0 replacement, `daemon.tools.enabled`, forces the route on whenever it is set, and on a daemon without
  * a password the route serves the top-level tool catalog (`create_agent`, `send_terminal_keys`, ...) to any caller.
- * `mcp` is in the strict `daemon` object from v0.11.4 through v0.20.3, as COMPAT(legacyToolsConfig) from v0.18.2
+ * `mcp` is in the strict `daemon` object from v0.11.4 through v0.22.2, as COMPAT(legacyToolsConfig) from v0.18.2
  * ("remove after 2027-06-01"): packages/server/src/server/persisted-config.ts, config.ts `resolveStaticLoadConfigSettings`,
  * bootstrap.ts `runAgentMcpRequest`.
  */

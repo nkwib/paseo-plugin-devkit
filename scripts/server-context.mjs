@@ -1,7 +1,7 @@
-// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 8fab148489763598fcc7fbf32ec7c0b035861592:
+// Portions adapted from Paseo (https://github.com/getpaseo/paseo) at commit 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b:
 //   packages/server/src/server/plugins/plugin-process.ts (the context createPluginWorker passes to the contribution)
 //   packages/plugin/src/server/contracts.ts, packages/plugin/src/server/notifications.ts
-// That is tag v0.20.3. Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0;
+// That is tag v0.22.2. Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0;
 // see THIRD_PARTY_NOTICES.
 // Modified: each member carries the first release whose daemon passes it, read tag by tag from v0.8.0, and the
 // members record their calls instead of reaching a daemon.
@@ -16,14 +16,20 @@ const unregister = () => () => {};
 
 /**
  * Every member of PluginServerContext, by the first release whose daemon passes it, read from the `contribute({...})`
- * call in plugin-process.ts at every tag from v0.5.0-beta.1 to v0.20.3 (no `since`: every one of them). A registrar is
+ * call in plugin-process.ts at every tag from v0.5.0-beta.1 to v0.22.2 (no `since`: every one of them). A registrar is
  * a function; a namespace is an object of methods. Older daemons leave a member out, so it reads as undefined there.
+ *
+ * The call is the same from v0.20.3 to v0.22.2. Main already passes four more that no release has yet, so they are
+ * left out until one does, and the drift tests against main fail on them until then: registerAuthenticationSource
+ * and authentication (#13418, from v0.22.2-nightly.20261219.1), paseo and registerAccessAuthenticator (#14203,
+ * #14224, from v0.22.2-nightly.20261220.2). Nightlies keep the previous release in package.json, so a `since` cannot
+ * tell them from the release before or after.
  */
 export const SERVER_MEMBERS = new Map([
   ["handle", { kind: "registrar", returns: () => undefined }],
   ["registerProvider", { kind: "registrar", since: "0.8.0-beta.1", returns: () => undefined }],
   ["registerSettings", { kind: "registrar", since: "0.8.0-beta.1", returns: settingsHandle }],
-  // Deprecated by addHook in 0.15.0-beta.1 and still passed at 0.20.3.
+  // Deprecated by addHook in 0.15.0-beta.1 and still passed at 0.22.2.
   ["on", { kind: "registrar", since: "0.8.0-beta.1", returns: unregister }],
   ["before", { kind: "registrar", since: "0.8.0-beta.1", returns: unregister }],
   ["registerUsageSource", { kind: "registrar", since: "0.11.0-beta.1", returns: () => undefined }],

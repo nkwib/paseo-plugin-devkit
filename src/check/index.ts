@@ -11,7 +11,7 @@ import toComparators from "semver/ranges/to-comparators.js";
 import { bundleRequires, disallowedClientRequires, disallowedServerRequires, formatKb, sizeReport } from "./bundle.ts";
 import { olderDaemonWarning, type OlderDaemonWarning, type ServerContract, serverContextChanges, serverContract } from "./server-rules.ts";
 import { compileApprox, CompileError, compileLikePaseo, compileWithHost, describeHost, findEntries, findPaseoApp, findPaseoHost, findPaseoSource, paseoHostVersion, PASEO_COMPILER, type PaseoHost, PASEO_SOURCE_MISSING } from "./compile.ts";
-import { atLeast, contractChanges, rulesProvenance } from "./client-rules.ts";
+import { atLeast, contractChanges, rulesProvenance, SKIPS_UNSUPPORTED_0_21 } from "./client-rules.ts";
 import { VERIFIED_PASEO } from "../compat.ts";
 import { classSyntaxErrors, findHermes, hermesParse, hermesSmoke } from "./hermes.ts";
 import { boundaryFindings, dependencyFindings, externalPackages, pluginFiles, typesNodeFinding } from "./imports.ts";
@@ -291,8 +291,10 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
           ...(result.setupError ? [`contribution threw under stub host modules (may be a stub limit): ${result.setupError}`] : []),
           ...(cleanupWarning(result) ? [cleanupWarning(result)!] : []),
         ];
+        const skipped = result.contractWarnings;
         if (result.contractErrors.length) add("client-eval", "fail", "the app would reject this plugin client and show none of its UI", [...result.contractErrors, ...notes, summary]);
-        else if (older) add("client-eval", "warn", older.message, [...older.errors, ...notes, summary]);
+        else if (older) add("client-eval", "warn", older.message, [...older.errors, ...skipped, ...notes, summary]);
+        else if (skipped.length) add("client-eval", "warn", `Paseo ${contract.version} would load this client but skip or ignore part of it`, [...skipped, ...notes, summary]);
         else if (contract.excludedHost) add("client-eval", "warn", excludedHostNote(contract), [...notes.slice(1), summary]);
         else if (result.setupError) add("client-eval", "warn", `contribution threw under stub host modules (may be a stub limit): ${result.setupError}`, [summary]);
         else if (cleanupWarning(result)) add("client-eval", "warn", cleanupWarning(result)!, [summary]);
@@ -330,7 +332,11 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
     const against = lucide.exact ? `${lucide.names.size} Lucide icons of the ${host ? describeHost(host) : "host"}` : `${lucide.names.size} icons of the plugin's own lucide-react-native (approximation: may differ from the app's version)`;
     const unknownContrib = [...contributionIcons].filter((icon) => !lucide.names.has(icon));
     const unknownStatic = [...staticIcons].filter((icon) => !contributionIcons.has(icon) && !lucide.names.has(icon));
-    if (unknownContrib.length) add("lucide-icons", "fail", `unknown Lucide names in contributions (Paseo throws at registration): ${unknownContrib.join(", ")}`);
+    if (unknownContrib.length && atLeast(contract.version, SKIPS_UNSUPPORTED_0_21)) {
+      // From 0.21.0 the app draws a fallback; an older app the range admits still throws (client-eval names it).
+      const strict = contract.oldest && !atLeast(contract.oldest.version, SKIPS_UNSUPPORTED_0_21) ? `, Paseo ${contract.oldest.version} throws at registration` : "";
+      add("lucide-icons", "warn", `unknown Lucide names in contributions (Paseo ${contract.version} draws a fallback icon${strict}): ${unknownContrib.join(", ")}`);
+    } else if (unknownContrib.length) add("lucide-icons", "fail", `unknown Lucide names in contributions (Paseo throws at registration): ${unknownContrib.join(", ")}`);
     else if (unknownStatic.length) add("lucide-icons", "warn", `unknown Lucide names in client source (Icon renders nothing): ${unknownStatic.join(", ")}`);
     else add("lucide-icons", iconProblem ? "warn" : "pass", `${new Set([...contributionIcons, ...staticIcons]).size} icon name(s) valid against ${against}`, iconProblem ? [iconProblem] : undefined);
   }
@@ -450,6 +456,7 @@ export async function checkClient(pluginDir: string, options: CheckOptions = {})
   const notes = [
     ...(contract.excludedHost ? [excludedHostNote(contract)] : []),
     ...(older && !result.contractErrors.length ? [`${older.message}: ${older.errors.join("; ")}`] : []),
+    ...(result.contractErrors.length ? [] : result.contractWarnings),
     ...(result.setupError ? [`contribution threw under stub host modules (may be a stub limit): ${result.setupError}`] : []),
     ...(cleanupWarning(result) ? [cleanupWarning(result)!] : []),
     ...(iconProblem ? [iconProblem] : iconSource ? [] : ["icon names not checked: no Lucide list found"]),
