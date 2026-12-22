@@ -6,8 +6,10 @@ import {
   parseViewport,
   pickPanel,
   pickWorkspace,
+  ONBOARDING_STORAGE_KEY,
   PLUGIN_EXECUTION_BYPASS_STORAGE_KEY,
   seedPluginExecutionBypass,
+  seedOnboardingCompleted,
 } from "../src/web.ts";
 
 describe("web helpers", () => {
@@ -71,5 +73,19 @@ describe("web helpers", () => {
         },
       }),
     ).not.toThrow();
+  });
+
+  it("marks the app's first-run setup done from its serialized source, keeping an existing record", () => {
+    const run = (storage: unknown) =>
+      new Function("localStorage", "key", `(${seedOnboardingCompleted.toString()})(key)`)(storage, ONBOARDING_STORAGE_KEY);
+    const stored = new Map<string, string>();
+    const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) };
+    run(storage);
+    expect(ONBOARDING_STORAGE_KEY).toBe("@paseo:onboarding");
+    expect(JSON.parse(stored.get(ONBOARDING_STORAGE_KEY)!)).toEqual({ completedAt: "1970-01-01T00:00:00.000Z" });
+    stored.set(ONBOARDING_STORAGE_KEY, '{"completedAt":"2026-12-01T00:00:00.000Z"}');
+    run(storage);
+    expect(stored.get(ONBOARDING_STORAGE_KEY)).toBe('{"completedAt":"2026-12-01T00:00:00.000Z"}');
+    expect(() => run({ getItem: () => { throw new Error("SecurityError"); } })).not.toThrow();
   });
 });

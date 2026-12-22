@@ -178,6 +178,8 @@ export interface ClientEvaluation {
   setupError: string | null;
   /** Registrations the app rejects (client-rules.ts). Any one of them hides the plugin's whole client. */
   contractErrors: string[];
+  /** What the app (0.21.0 and later) skips or ignores with a console warning while it loads the rest of the client. */
+  contractWarnings: string[];
   /** The cleanup the contribution returned. The app calls it when the plugin unloads. */
   cleanup: (() => unknown) | null;
 }
@@ -261,6 +263,7 @@ export async function evaluateClientBundle(bundle: string, pluginDir: string, op
     icons: [...new Set(contributions.flatMap((entry) => contributionIcons(entry.contribution)))],
     setupError,
     contractErrors: rules.errors,
+    contractWarnings: rules.warnings,
     cleanup: typeof returned === "function" ? (returned as () => unknown) : null,
   };
 }

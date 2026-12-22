@@ -2,14 +2,16 @@
 //   packages/server/src/server/plugins/manifest.ts
 //   packages/protocol/src/plugin-config.ts
 //   packages/protocol/src/plugin-requirements.ts
-// and requirements.app from the same protocol files at 8fab148489763598fcc7fbf32ec7c0b035861592 (v0.20.3).
+// requirements.app from the same protocol files at 8fab148489763598fcc7fbf32ec7c0b035861592 (v0.20.3), and the
+// requirements strip from packages/server/src/server/plugins/manifest.ts at 9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b (v0.22.2).
 // Copyright (c) 2025-present Mohamed Boudra. Licensed under the Apache License, Version 2.0; see THIRD_PARTY_NOTICES.
 // Modified: the zod schemas are rewritten as plain checks that return errors and warnings instead of throwing, and
 // unknown top-level keys produce a warning.
 //
 // paseo-plugin.json rules. Paseo's schema is a non-strict z.object, so unknown keys such as `$comment` (written
-// by `paseo plugin init`) are ignored, while `requirements` is strict so a misspelled requirement cannot
-// silently disable the compatibility check.
+// by `paseo plugin init`) are ignored. Before 0.21.0 `requirements` is strict so a misspelled requirement cannot
+// silently disable the compatibility check; from 0.21.0 (#12874) the daemon strips unknown requirement keys with a
+// console warning, so a key a newer SDK adds does not take the plugin down on an older daemon.
 import intersects from "semver/ranges/intersects.js";
 import validRange from "semver/ranges/valid.js";
 
@@ -21,6 +23,7 @@ const KNOWN_KEYS = new Set(["id", "name", "description", "icon", "media", "requi
 // packages/protocol/src/plugin-config.ts PluginRequirementsSchema, plugin-requirements.ts assertPluginCompatibility.
 const REQUIREMENT_KEYS = ["paseo", "app"];
 const APP_REQUIREMENT_SINCE = "0.19.0";
+const LENIENT_REQUIREMENTS_SINCE = "0.21.0";
 
 /** PluginAssetPathSchema: forward slashes, inside the package, no query or control characters. */
 export function isAssetPath(value: string): boolean {
@@ -79,11 +82,16 @@ export function manifestFindings(manifest: unknown): ManifestFindings {
     errors.push("requirements must be an object");
   } else {
     const r = requirements as Record<string, unknown>;
+    const valid = (key: string) => typeof r[key] === "string" && !!r[key].trim() && validRange(r[key]) !== null;
+    // An unknown key is still fatal on any daemon before 0.21.0 the range admits, and an absent or invalid range
+    // admits them all.
+    const strictDaemons = !valid("paseo") || intersects(r.paseo as string, `<${LENIENT_REQUIREMENTS_SINCE}`);
     for (const key of Object.keys(r)) {
-      if (!REQUIREMENT_KEYS.includes(key)) errors.push(`unknown requirement ${JSON.stringify(key)}: requirements is strict and accepts only "paseo" and "app"`);
+      if (REQUIREMENT_KEYS.includes(key)) continue;
+      if (strictDaemons) errors.push(`unknown requirement ${JSON.stringify(key)}: requirements is strict and accepts only "paseo" and "app"`);
+      else warnings.push(`unknown requirement ${JSON.stringify(key)}: Paseo ${LENIENT_REQUIREMENTS_SINCE} and later ignore it and read only "paseo" and "app"`);
     }
     if (r.paseo === undefined) errors.push("missing requirements.paseo");
-    const valid = (key: string) => typeof r[key] === "string" && !!r[key].trim() && validRange(r[key]) !== null;
     for (const key of REQUIREMENT_KEYS) {
       if (r[key] !== undefined && !valid(key)) errors.push(`invalid requirements.${key} ${JSON.stringify(r[key])}: use an npm semver range such as ">=0.11.2"`);
     }

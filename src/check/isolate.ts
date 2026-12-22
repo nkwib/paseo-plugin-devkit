@@ -28,7 +28,7 @@ interface CleanupReport {
 
 export type WorkerResult =
   | ({ target: "server"; handlers: string[]; registrations: string[]; evalMs: number; contractErrors: string[]; absent: string[] } & CleanupReport)
-  | ({ target: "client"; contributions: string[]; icons: string[]; setupError: string | null; contractErrors: string[] } & CleanupReport)
+  | ({ target: "client"; contributions: string[]; icons: string[]; setupError: string | null; contractErrors: string[]; contractWarnings: string[] } & CleanupReport)
   | { target: "server" | "client"; error: string };
 
 /** Active resource kinds (process.getActiveResourcesInfo) beyond a baseline, as "2 Timeout" strings. */

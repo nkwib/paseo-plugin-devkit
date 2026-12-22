@@ -11,10 +11,16 @@ const icons = new Set(["FileText"]);
 const Component = () => null;
 const filePanel = (patch: Record<string, unknown> = {}) => ({ id: "pdf", title: "PDF", icon: "FileText", files: { extensions: ["pdf"] }, Component, ...patch });
 const message = { translation: "title" };
-const errors = (version: string, ...calls: [string, Record<string, unknown>][]) => {
+const evaluated = (version: string, ...calls: [string, Record<string, unknown>][]) => {
   const rules = new ClientRules(icons, version, (value) => value === message);
   for (const [method, contribution] of calls) rules.register(method, [contribution]);
-  return rules.errors;
+  return rules;
+};
+const errors = (version: string, ...calls: [string, Record<string, unknown>][]) => evaluated(version, ...calls).errors;
+/** Errors and the warnings of what the app skips or ignores (0.21.0 and later). */
+const outcome = (version: string, ...calls: [string, Record<string, unknown>][]) => {
+  const { errors, warnings } = evaluated(version, ...calls);
+  return { errors, warnings };
 };
 const fileCall = 'client.addFilePanel({ id: "pdf", title: "PDF", icon: "FileText", files: { extensions: ["pdf"] }, Component: function () {} })';
 const bundle = (body: string) => `(function(require) { return { default: function(client) { ${body}; return function() {}; } }; })`;
@@ -338,9 +344,10 @@ describe("rules provenance", () => {
   it("names the release each band of rules was read from", () => {
     expect(rulesProvenance("0.12.0")).toBe("checked as Paseo 0.12.0, rules copied from the 0.11.2 and 0.12.0 release");
     expect(rulesProvenance("0.15.4")).toBe("checked as Paseo 0.15.4, rules copied from 0.13.0 and confirmed through 0.15.4");
-    expect(rulesProvenance("0.16.0-beta.1")).toBe("checked as Paseo 0.16.0-beta.1, rules read from 0.20.3");
-    expect(rulesProvenance("0.20.3")).toBe("checked as Paseo 0.20.3, rules read from 0.20.3");
-    expect(rulesProvenance("0.21.0")).toBe("checked as Paseo 0.21.0, rules read from 0.20.3; newer rules unchecked");
+    expect(rulesProvenance("0.16.0-beta.1")).toBe("checked as Paseo 0.16.0-beta.1, rules read from 0.22.3");
+    expect(rulesProvenance("0.22.2-nightly.20261220.2")).toBe("checked as Paseo 0.22.2-nightly.20261220.2, rules read from 0.22.3");
+    expect(rulesProvenance("0.22.2")).toBe("checked as Paseo 0.22.2, rules read from 0.22.3");
+    expect(rulesProvenance("0.23.0")).toBe("checked as Paseo 0.23.0, rules read from 0.22.3; newer rules unchecked");
   });
 });
 
@@ -352,6 +359,9 @@ describe("client capabilities by release (client-runtime.ts and actions.ts, v0.1
     ["composers", "0.15.4", "0.16.0-beta.1", "0.16.0", "client.composers({ scope: 'workspace' })"],
     ["subscribe", "0.15.4", "0.16.0-beta.1", "0.16.0", subscribe],
     ["workspaceLayout", "0.18.2", "0.19.0-beta.1", "0.19.0", "client.workspaceLayout('w').open({ panelId: 'p' })"],
+    ["sidebarView", "0.20.3", "0.21.0", "0.21.0", "client.sidebarView.toggle()"],
+    ["lifetimeSignal", "0.20.3", "0.21.0", "0.21.0", "client.lifetimeSignal.aborted"],
+    ["sidebarViewStore", "0.20.3", "0.21.0", "0.21.0", "client.sidebarViewStore.get()"],
   ])("%s reads as undefined on %s and is there from %s", async (member, below, since, added, use) => {
     expect([new ClientRules(icons, below).has(member), new ClientRules(icons, since).has(member)]).toEqual([false, true]);
     const unguarded = await evaluateClientBundle(bundle(use), EXAMPLE, { paseoVersion: below, icons });
@@ -407,6 +417,7 @@ describe("client methods added after 0.15.4 (evaluate.ts at v0.20.3)", () => {
     ["addAction", "0.19.3", "0.20.0", "0.20.0", "{ id: 'list.next', title: 'Next', context: 'global' }"],
     ["addKeybinding", "0.19.3", "0.20.0", "0.20.0", "{ action: 'list.next', combo: 'Cmd+J' }"],
     ["addChatFooterItem", "0.20.2", "0.20.3", "0.20.3", "{ id: 'footer', Component: function () {} }"],
+    ["addSidebarFooterIcon", "0.22.1", "0.22.2-nightly.20261219.1", "0.22.2", "{ id: 'icon', title: 'Icon', icon: 'FileText', Component: function () {} }"],
   ])("%s is absent on %s and present from %s", async (method, below, since, added, arg) => {
     expect([new ClientRules(icons, below).has(method), new ClientRules(icons, since).has(method)]).toEqual([false, true]);
     const call = `client.${method}(${arg})`;
@@ -677,5 +688,170 @@ describe("client methods added after 0.15.4 (evaluate.ts at v0.20.3)", () => {
       "File panel pdf minWidth must be a positive finite number",
     ]);
     expect(errors("0.19.3", ...calls)).toEqual([]);
+  });
+});
+
+describe("addSidebarFooterIcon (evaluate.ts at v0.22.2)", () => {
+  it("checks a footer icon like a footer item, in the footer items' id namespace", () => {
+    const item = (patch: Record<string, unknown> = {}) => ({ id: "inbox", title: "Inbox", icon: "FileText", Component, ...patch });
+    expect(errors("0.22.2", ["addSidebarFooterIcon", item()], ["addSidebarFooterItem", item({ id: "other" })])).toEqual([]);
+    expect(errors("0.22.2", ["addSidebarFooterItem", item()], ["addSidebarFooterIcon", item()], ["addSidebarFooterIcon", item({ id: "blank", title: " " })])).toEqual([
+      "Duplicate sidebar footer item: inbox",
+      "Sidebar item blank has no title",
+    ]);
+  });
+});
+
+describe("what the app skips instead of rejecting the client (evaluate.ts at v0.21.0 to v0.22.2)", () => {
+  const panel = (id: string, patch: Record<string, unknown> = {}) => ({ id, title: "P", icon: "FileText", Component, ...patch });
+  const action = (patch: Record<string, unknown> = {}) => ({ id: "list.next", title: "Next", context: "workspace", ...patch });
+  const theme = (patch: Record<string, unknown> = {}) => ({
+    id: "midnight",
+    name: "Midnight",
+    appearance: "dark",
+    colors: { background: "#101010", foreground: "#fff", raised: "#1a1a1a", control: "#222222", border: "#333333", mutedForeground: "#888888", ring: "#444444" },
+    ...patch,
+  });
+
+  it("warns about panel locations it does not support and skips a panel with none, freeing its id", () => {
+    expect(
+      outcome(
+        "0.21.0",
+        ["addWorkspacePanel", panel("w", { locations: ["workspace", "dock"] })],
+        ["addWorkspacePanel", panel("x", { locations: ["dock"], minWidth: 0 })],
+        ["addWorkspacePanel", panel("x")],
+        ["addAgentPanel", panel("n", { locations: ["workspace", 5] })],
+        ["addAgentPanel", panel("d", { locations: ["dock", "dock"] })],
+        ["addWorkspacePanel", panel("e", { locations: [] })],
+      ),
+    ).toEqual({
+      errors: ["Workspace panel n has invalid location", "Workspace panel d has duplicate locations", "Workspace panel e must support at least one location"],
+      warnings: ["Workspace panel w ignored unsupported locations: dock", "Workspace panel x ignored unsupported locations: dock", "Skipping workspace panel x: no supported locations"],
+    });
+    expect(errors("0.20.3", ["addWorkspacePanel", panel("w", { locations: ["workspace", "dock"] })])).toEqual(["Workspace panel w has invalid location: dock"]);
+  });
+
+  it("skips a workspace panel with a context string it does not know, before reading anything else", () => {
+    expect(outcome("0.21.0", ["addWorkspacePanel", { id: "Bad_Id", context: "dock" }], ["addWorkspacePanel", panel("p", { context: 3 })])).toEqual({
+      errors: ["Workspace panel p has invalid context"],
+      warnings: ['Skipping workspace panel Bad_Id: unsupported context "dock"'],
+    });
+    expect(errors("0.20.3", ["addWorkspacePanel", panel("p", { context: "dock" })])).toEqual(["Workspace panel p has invalid context"]);
+  });
+
+  it("ignores file matcher keys it does not know and skips a file panel left with no matchers", () => {
+    expect(
+      outcome(
+        "0.21.0",
+        ["addFilePanel", filePanel({ files: { extensions: ["pdf"], globs: ["*.pdf"] } })],
+        ["addFilePanel", filePanel({ id: "glob", files: { globs: ["*.pdf"] }, Component: null })],
+        ["addFilePanel", filePanel({ id: "glob" })],
+        ["addFilePanel", filePanel({ id: "bad", files: { extensions: [".pdf"], globs: ["*.pdf"] } })],
+        ["addFilePanel", filePanel({ id: "empty", files: {} })],
+        ["addFilePanel", filePanel({ id: "none", files: { extensions: [] } })],
+      ),
+    ).toEqual({
+      errors: ["File panel bad has invalid selector", "File panel empty has invalid selector", "File panel none has invalid selector"],
+      warnings: [
+        "File panel pdf ignored unknown matcher keys: globs",
+        "File panel glob ignored unknown matcher keys: globs",
+        "Skipping file panel glob: no supported file matchers",
+        "File panel bad ignored unknown matcher keys: globs",
+      ],
+    });
+  });
+
+  it("skips an action with a context string it does not know, and the keybindings and Command Center items that run it", () => {
+    expect(
+      outcome(
+        "0.21.0",
+        ["addAction", action({ context: "terminal" })],
+        ["addKeybinding", { action: "list.next", combo: "not a combo" }],
+        ["addCommandCenterItem", { id: "next", action: "list.next" }],
+        ["addCommandCenterItem", { id: "next", title: "Next", icon: "FileText", context: "global", onSelect: Component }],
+        ["addCommandCenterItem", { id: "titled", action: "list.next", title: "Next" }],
+        ["addAction", action()],
+        ["addAction", action({ id: "n", context: 1 })],
+      ),
+    ).toEqual({
+      errors: [
+        "Command Center item titled runs an action, so it takes its title, icon and context from the action and has no onSelect",
+        "Duplicate action: list.next",
+        "Action n has invalid context",
+      ],
+      warnings: [
+        'Skipping action list.next: unsupported context "terminal"',
+        'Skipping keybinding for skipped action "list.next"',
+        'Skipping Command Center item next for skipped action "list.next"',
+      ],
+    });
+  });
+
+  it("skips a keybinding whose when has keys it does not know, and takes only an object", () => {
+    expect(
+      outcome(
+        "0.21.0",
+        ["addAction", action()],
+        ["addKeybinding", { id: "a", action: "list.next", combo: "Cmd+J", when: { scope: "list", focus: true } }],
+        ["addKeybinding", { id: "a", action: "list.next", combo: "Cmd+J" }],
+        ["addKeybinding", { id: "b", action: "list.next", combo: "Cmd+J", when: [] }],
+      ),
+    ).toEqual({ errors: ["Keybinding b: when supports only scope"], warnings: ["Skipping keybinding a: unsupported when predicate keys (focus)"] });
+  });
+
+  it("skips Command Center items, slash commands and timeline transformers it cannot place, freeing their ids", () => {
+    const item = (patch: Record<string, unknown> = {}) => ({ id: "open", title: "Open", icon: "FileText", context: "global", onSelect: Component, ...patch });
+    const command = (patch: Record<string, unknown> = {}) => ({ name: "note", description: "Note", argumentHint: "", context: "agent", onSubmit: Component, ...patch });
+    const transformer = (patch: Record<string, unknown> = {}) => ({ id: "t", query: { itemType: "tool_call" }, transform: Component, ...patch });
+    expect(
+      outcome(
+        "0.21.0",
+        ["addCommandCenterItem", item({ context: "terminal", onSelect: undefined })],
+        ["addCommandCenterItem", item()],
+        ["addSlashCommand", command({ context: "terminal" })],
+        ["addSlashCommand", command()],
+        ["addTimelineTransformer", transformer({ query: { itemType: "attachment" }, transform: undefined })],
+        ["addTimelineTransformer", transformer()],
+        ["addCommandCenterItem", item({ id: "n", context: null })],
+      ),
+    ).toEqual({
+      errors: ["Command Center item n has invalid context"],
+      warnings: [
+        'Skipping Command Center item open: unsupported context "terminal"',
+        'Skipping client slash command note: unsupported context "terminal"',
+        'Skipping timeline transformer t: unsupported item type "attachment"',
+      ],
+    });
+  });
+
+  it("ignores unknown theme keys and skips a theme its schema refuses, freeing its id", () => {
+    expect(
+      outcome(
+        "0.21.0",
+        ["addTheme", theme({ swatch: "#000000", colors: { ...theme().colors, surface: "#000000" } })],
+        ["addTheme", theme({ id: "dusk", appearance: "auto" })],
+        ["addTheme", theme({ id: "dusk" })],
+        ["addTheme", theme({ id: "dusk" })],
+      ),
+    ).toEqual({
+      errors: ["Duplicate theme: dusk"],
+      warnings: [
+        "Theme midnight ignored unknown fields: swatch",
+        "Theme midnight colors ignored unknown fields: surface",
+        'Skipping unsupported theme dusk: Theme dusk has an invalid appearance: expected "light" or "dark"',
+      ],
+    });
+    expect(errors("0.20.3", ["addTheme", theme({ swatch: "#000000" })])).toEqual(["Theme midnight has keys the app does not accept: swatch"]);
+  });
+
+  it("evaluates the oldest admitted app when the range reaches below 0.21.0, which still rejects what 0.21.0 skips", async () => {
+    const dir = scratch("ppd-skips-");
+    writeFileSync(join(dir, "paseo-plugin.json"), JSON.stringify({ id: "skips", requirements: { paseo: ">=0.20.3" } }));
+    expect(clientContract({ kind: "app", app: "", resources: "", helper: "", version: "0.22.2" }, dir).oldest).toEqual({ version: "0.20.3", key: "paseo", range: ">=0.20.3" });
+    const call = "client.addTheme({ id: 'midnight', name: 'Midnight', appearance: 'auto', colors: {} })";
+    expect((await evaluateClientBundle(bundle(call), EXAMPLE, { paseoVersion: "0.22.2", icons })).contractErrors).toEqual([]);
+    expect((await evaluateClientBundle(bundle(call), EXAMPLE, { paseoVersion: "0.20.3", icons })).contractErrors).toContain(
+      'Theme midnight has an invalid appearance: expected "light" or "dark"',
+    );
   });
 });
