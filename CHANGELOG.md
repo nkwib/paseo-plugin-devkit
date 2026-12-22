@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.5.0 (2026-12-10)
+
+- docs: client and server contracts by release, agent-hook needs 0.16, Agent MCP route off
+- fix(check): give server contributions the daemon's context at the checked version
+- fix: dev daemons keep the Agent MCP route off
+- fix: agent-hook template reads the turn whole, so long turns count right
+- fix(check): compile the approximation like the checked release
+- fix(check): version-gate the client context's non-registration members
+- Verify on Paseo 0.20.3 (#17)
+- ci: report the real npm credential path, and wait five minutes for the registry
+
 ### Fixed
 
 - The release workflow no longer reports the wrong npm credential path. `actions/setup-node` writes the literal `_authToken=${NODE_AUTH_TOKEN}` into the runner npmrc, and the check read that placeholder as a token, so a run publishing through Trusted Publishing was told it was taking the legacy token path.
