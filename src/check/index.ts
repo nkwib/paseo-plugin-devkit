@@ -292,7 +292,7 @@ export async function runChecks(pluginDir: string, options: CheckOptions = {}): 
           ...(cleanupWarning(result) ? [cleanupWarning(result)!] : []),
         ];
         const skipped = result.contractWarnings;
-        if (result.contractErrors.length) add("client-eval", "fail", "the app would reject this plugin client and show none of its UI", [...result.contractErrors, ...notes, summary]);
+        if (result.contractErrors.length) add("client-eval", "fail", "the app would reject this plugin client and show none of its UI", [...result.contractErrors, ...skipped, ...notes, summary]);
         else if (older) add("client-eval", "warn", older.message, [...older.errors, ...skipped, ...notes, summary]);
         else if (skipped.length) add("client-eval", "warn", `Paseo ${contract.version} would load this client but skip or ignore part of it`, [...skipped, ...notes, summary]);
         else if (contract.excludedHost) add("client-eval", "warn", excludedHostNote(contract), [...notes.slice(1), summary]);
@@ -456,7 +456,7 @@ export async function checkClient(pluginDir: string, options: CheckOptions = {})
   const notes = [
     ...(contract.excludedHost ? [excludedHostNote(contract)] : []),
     ...(older && !result.contractErrors.length ? [`${older.message}: ${older.errors.join("; ")}`] : []),
-    ...(result.contractErrors.length ? [] : result.contractWarnings),
+    ...result.contractWarnings,
     ...(result.setupError ? [`contribution threw under stub host modules (may be a stub limit): ${result.setupError}`] : []),
     ...(cleanupWarning(result) ? [cleanupWarning(result)!] : []),
     ...(iconProblem ? [iconProblem] : iconSource ? [] : ["icon names not checked: no Lucide list found"]),

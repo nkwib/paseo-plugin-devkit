@@ -51,11 +51,13 @@ describe.skipIf(!enabled)("review findings against a dev daemon (PPD_E2E=1)", ()
     }
   }, 180_000);
 
-  it("surfaces a plugin whose client the app fails to evaluate (unknown icon) in install or web", async () => {
+  // An icon that is not a string: every release rejects it. An unknown Lucide name no longer does: from 0.21.0 the
+  // app draws a fallback.
+  it("surfaces a plugin whose client the app fails to evaluate (invalid icon) in install or web", async () => {
     const dir = join(scratch("ppd-review-e2e-"), "bad-icon");
     cpSync(EXAMPLE, dir, { recursive: true });
     const entry = join(dir, "index.client.tsx");
-    writeFileSync(entry, readFileSync(entry, "utf8").replace('icon: "Hand"', 'icon: "HandWave"'));
+    writeFileSync(entry, readFileSync(entry, "utf8").replace('icon: "Hand"', "icon: 42"));
     const result = await installPlugin(dir, { name, id: "bad-icon", log: () => {} });
     const web = await PaseoWeb.launch({ url });
     try {
@@ -83,10 +85,10 @@ describe.skipIf(!enabled)("review findings against a dev daemon (PPD_E2E=1)", ()
       await waitFor(/^watching /);
       expect(lines.join("\n")).toMatch(/dev-loop: running \(installed\)/);
       const entry = join(dir, "index.client.tsx");
-      writeFileSync(entry, readFileSync(entry, "utf8").replace('icon: "Hand"', 'icon: "HandWave"'));
+      writeFileSync(entry, readFileSync(entry, "utf8").replace('icon: "Hand"', "icon: 42"));
       await waitFor(/dev-loop: client-rejected \(reloaded\)/);
-      // The message depends on the host: pre-0.13 "Unknown Lucide icon: X", 0.13 and later the panel-owner form.
-      expect(lines.join("\n")).toMatch(/Unknown Lucide icon: HandWave|unknown Lucide icon "HandWave"/);
+      // The message depends on the host: pre-0.13 "has no icon", 0.13 and later "has an invalid icon".
+      expect(lines.join("\n")).toMatch(/Workspace panel hello has (no icon|an invalid icon)/);
     } finally {
       stop();
       await loop;

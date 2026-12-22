@@ -101,6 +101,21 @@ export function seedPluginExecutionBypass(key: string): void {
   }
 }
 
+/**
+ * Paseo 0.16.0 and later open first-run setup over a fresh browser profile until this key holds a completion record
+ * (packages/app/src/onboarding/internal/completion-storage.ts). On compact layouts its sheet covers the menu button.
+ */
+export const ONBOARDING_STORAGE_KEY = "@paseo:onboarding";
+
+/** Playwright init script: marks first-run setup done, unless the profile already has a record. */
+export function seedOnboardingCompleted(key: string): void {
+  try {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ completedAt: new Date(0).toISOString() }));
+  } catch {
+    // Opaque-origin frames have no localStorage; only the app's own document needs the record.
+  }
+}
+
 function panelName(panel: string): RegExp {
   const escaped = panel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${escaped}(?: \\u2014 .+)?$`);
@@ -160,6 +175,7 @@ export class PaseoWeb {
     const web = new PaseoWeb(browser, page, options.url.replace(/\/$/, ""));
     try {
       await page.addInitScript(seedPluginExecutionBypass, PLUGIN_EXECUTION_BYPASS_STORAGE_KEY);
+      await page.addInitScript(seedOnboardingCompleted, ONBOARDING_STORAGE_KEY);
       await web.gotoRoute("/");
       return web;
     } catch (error) {
@@ -168,9 +184,12 @@ export class PaseoWeb {
     }
   }
 
-  /** Waits for the app shell: the sidebar on wide layouts, the menu button on compact ones. */
+  /**
+   * Waits for the app shell: the sidebar on wide layouts, the menu button on compact ones. Compact layouts keep the
+   * closed sidebar's "New workspace" button in the DOM (seen on 0.22.2), so take the first visible match.
+   */
   async ready(timeoutMs = 60_000): Promise<void> {
-    const shell = this.page.getByLabel("New workspace", { exact: true }).or(this.page.getByLabel("Open menu", { exact: true })).first();
+    const shell = this.page.getByLabel("New workspace", { exact: true }).or(this.page.getByLabel("Open menu", { exact: true })).filter({ visible: true }).first();
     await waitForUi(shell, 'its app shell (a "New workspace" or "Open menu" button)', timeoutMs);
   }
 
