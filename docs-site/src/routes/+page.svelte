@@ -7,9 +7,10 @@
   const demo = `<span class="prompt">$</span> npx ppd daemon up --workspace .
 dev daemon "default" up
   url:   http://127.0.0.1:7800
-  home:  $TMPDIR/ppd-default-eywEsb
-  pid:   95906
-  paseo: 0.20.3
+  home:  $TMPDIR/ppd-default-gmmyGh
+  pid:   36095
+  paseo: 0.22.2
+  note:  ppd was verified on Paseo 0.22.3; this is 0.22.2
 workspace created for ~/code/my-plugin
 <span class="prompt">$</span> npx ppd check | tail -1
 <span class="good">13 passed, 0 warnings, 0 failed, 0 skipped</span>
@@ -18,7 +19,7 @@ installing . as my-plugin into http://127.0.0.1:7800
 my-plugin: <span class="good">running</span> (installed)
 client: passes the app's registration rules
 <span class="prompt">$</span> npx ppd web --command <span class="str">"Open Hello panel"</span> --click Greet --shot out/hello.png
-opened workspace my-plugin (wks_91086f39157be864)
+opened workspace my-plugin (wks_e42e2a7e512b9500)
 screenshot: ~/code/my-plugin/out/hello.png
 console errors: none
 plugin evaluation errors: none`;

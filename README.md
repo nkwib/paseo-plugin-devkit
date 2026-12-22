@@ -73,15 +73,15 @@ $ npx ppd check examples/hello-plugin
 PASS  manifest         hello-plugin, requires paseo >=0.11.2
 PASS  imports          client, server and shared boundaries hold
 PASS  dependencies     no runtime packages
-PASS  paseo-compile    compilePlugin of the Paseo 0.20.3 app (/Applications/Paseo.app) accepted the plugin
+PASS  paseo-compile    compilePlugin of the Paseo 0.22.2 app (/Applications/Paseo.app) accepted the plugin
 PASS  client-requires  client requires only host modules (@getpaseo/plugin, @getpaseo/plugin/client, react, react-native, react/jsx-runtime, zod)
 PASS  server-requires  server requires only host modules and Node built-ins
 PASS  server-eval      Paseo's evaluator ran the contribution in 0 ms; RPCs: hello.greet
-PASS  client-eval      contributions: addWorkspacePanel, addCommandCenterItem (checked as Paseo 0.20.3, rules read from 0.20.3)
+PASS  client-eval      contributions: addWorkspacePanel, addCommandCenterItem (checked as Paseo 0.22.2, rules read from 0.22.3)
 PASS  hermes-class     no class syntax in the client bundle
 SKIP  hermes-parse     hermesc not found (install react-native as a devDependency, or set HERMESC)
 SKIP  hermes-vm        Hermes VM not found (react-native ships it for macOS; or set HERMES)
-PASS  lucide-icons     2 icon name(s) valid against 6354 Lucide icons of the Paseo 0.20.3 app (/Applications/Paseo.app)
+PASS  lucide-icons     2 icon name(s) valid against 6354 Lucide icons of the Paseo 0.22.2 app (/Applications/Paseo.app)
 PASS  bundle-size      client 3 KiB (1 KiB gzip), budget 2.0 MiB; server 2 KiB (1 KiB gzip), eval 0 ms, budget 32.0 MiB
 
 11 passed, 0 warnings, 0 failed, 2 skipped
@@ -89,9 +89,10 @@ PASS  bundle-size      client 3 KiB (1 KiB gzip), budget 2.0 MiB; server 2 KiB (
 $ npx ppd daemon up --workspace /tmp/demo-workspace
 dev daemon "default" up
   url:   http://127.0.0.1:7800
-  home:  $TMPDIR/ppd-default-mLWgX2
-  pid:   94338
-  paseo: 0.20.3
+  home:  $TMPDIR/ppd-default-Ge5lyh
+  pid:   34605
+  paseo: 0.22.2
+  note:  ppd was verified on Paseo 0.22.3; this is 0.22.2
 workspace created for /tmp/demo-workspace
 
 $ npx ppd install examples/hello-plugin    # rerun after edits, or: npx ppd dev examples/hello-plugin
@@ -100,18 +101,18 @@ hello-plugin: running (installed)
 client: passes the app's registration rules
 --- plugin logs
 TIME                      STREAM    MESSAGE
-2026-12-10T17:32:30.523Z  stdout    [paseo] Loading plugin
-2026-12-10T17:32:30.779Z  stdout    [paseo] Plugin ready
+2026-12-22T09:33:59.771Z  stdout    [paseo] Loading plugin
+2026-12-22T09:33:59.994Z  stdout    [paseo] Plugin ready
 
 $ npx ppd web --command "Open Hello panel" --click Greet --shot out/hello.png
-opened workspace demo-workspace (wks_3a66f26278f5c0ad)
+opened workspace demo-workspace (wks_7ca8e12410b289d0)
 screenshot: out/hello.png
 console errors: none
 plugin evaluation errors: none
 
 $ npx ppd daemon down
-stopped dev daemon "default" (pid 94338)
-removed $TMPDIR/ppd-default-mLWgX2
+stopped dev daemon "default" (pid 34605)
+removed $TMPDIR/ppd-default-Ge5lyh
 ```
 
 The screenshot `ppd web` took: the example's panel, served by the isolated daemon, after its RPC round trip.

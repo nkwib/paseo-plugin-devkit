@@ -9,10 +9,12 @@
 - `manifest` warns instead of failing on an unknown `requirements` key when `requirements.paseo` admits only 0.21.0 and later, whose daemons ignore it.
 - `client-eval` knows `client.sidebarView`, `client.lifetimeSignal` and `client.sidebarViewStore` (0.21.0) and `client.addSidebarFooterIcon` (0.22.2), each undefined on older releases as in the app.
 - The approximate compile applies the 0.22.2 interop rewrite, which matches only esbuild's helper, once, suffixed names included.
+- `ppd web` works on compact viewports again: on 0.22.2 the closed sidebar's "New workspace" button stays in the DOM, so the app-shell wait now takes the first visible match, and the browser profile marks the app's first-run setup (0.16.0 and later) done, whose sheet covered the menu button.
+- A failing `client-eval` also lists the warnings the app logs before it throws (0.21.0 and later), such as an unknown Lucide name.
 
 ### Changed
 
-- Verified on Paseo 0.22.3: the rules and the server context are unchanged from 0.22.2, and the daemon, compiler and web UI were last run end to end on 0.22.2.
+- Verified on Paseo 0.22.3: the rules and the server context are unchanged from 0.22.2. The full opt-in end-to-end suite (daemon, compiler, web UI on desktop and compact viewports) is green against the installed 0.22.2 app, and the README and docs demo output is regenerated from it.
 
 ## 0.5.0 (2026-12-10)
 
