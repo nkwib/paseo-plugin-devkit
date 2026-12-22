@@ -24,6 +24,10 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # SvelteKit 3 requires TypeScript ^6; the root pins 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
