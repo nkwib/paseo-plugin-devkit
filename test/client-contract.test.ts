@@ -344,10 +344,10 @@ describe("rules provenance", () => {
   it("names the release each band of rules was read from", () => {
     expect(rulesProvenance("0.12.0")).toBe("checked as Paseo 0.12.0, rules copied from the 0.11.2 and 0.12.0 release");
     expect(rulesProvenance("0.15.4")).toBe("checked as Paseo 0.15.4, rules copied from 0.13.0 and confirmed through 0.15.4");
-    expect(rulesProvenance("0.16.0-beta.1")).toBe("checked as Paseo 0.16.0-beta.1, rules read from 0.22.3");
-    expect(rulesProvenance("0.22.2-nightly.20261220.2")).toBe("checked as Paseo 0.22.2-nightly.20261220.2, rules read from 0.22.3");
-    expect(rulesProvenance("0.22.2")).toBe("checked as Paseo 0.22.2, rules read from 0.22.3");
-    expect(rulesProvenance("0.23.0")).toBe("checked as Paseo 0.23.0, rules read from 0.22.3; newer rules unchecked");
+    expect(rulesProvenance("0.16.0-beta.1")).toBe("checked as Paseo 0.16.0-beta.1, rules read from 0.22.4");
+    expect(rulesProvenance("0.22.2-nightly.20261220.2")).toBe("checked as Paseo 0.22.2-nightly.20261220.2, rules read from 0.22.4");
+    expect(rulesProvenance("0.22.2")).toBe("checked as Paseo 0.22.2, rules read from 0.22.4");
+    expect(rulesProvenance("0.23.0")).toBe("checked as Paseo 0.23.0, rules read from 0.22.4; newer rules unchecked");
   });
 });
 

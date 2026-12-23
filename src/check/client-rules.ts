@@ -20,7 +20,7 @@ import { VERIFIED_PASEO } from "../compat.ts";
 
 /** The release the 0.13 rules were copied from, and the last release whose rule sources were read. */
 export const RULES_CAPTURED = "0.13.0";
-export const RULES_CONFIRMED_THROUGH = "0.22.3";
+export const RULES_CONFIRMED_THROUGH = "0.22.4";
 /** The 0.13.0 rule sources are byte-identical through this release; 0.16.0-beta.1 changed them. */
 const RULES_013_CONFIRMED_THROUGH = "0.15.4";
 

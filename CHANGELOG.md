@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Verified on Paseo 0.22.4: the rules and the server context are unchanged from 0.22.3. The full opt-in end-to-end suite passes against the installed 0.22.4 app, and the README and docs demo output is regenerated from it.
+
 ## 0.5.1 (2026-12-23)
 
 ### Fixed
