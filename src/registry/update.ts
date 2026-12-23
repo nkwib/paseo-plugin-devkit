@@ -13,6 +13,7 @@ export const UPSTREAM_REGISTRY = "getpaseo/plugins";
 export interface GitRecord {
   id: string;
   artifact: { kind: "git"; remote: string; commit: string; tag?: string; pluginPath?: string };
+  repository: { url: string; commit?: string };
   [key: string]: unknown;
 }
 
@@ -60,12 +61,15 @@ export function recordsAtRef(registryDir: string, ref: string, log: (line: strin
   });
 }
 
-/** The record with a new pin. Dates and review fields stay: the reviewer and bot own them. */
+/**
+ * The record with a new pin. The commit goes in both places, like the registry's own update (pinGit in its
+ * scripts/lib/git-artifact.ts). Dates and review fields stay: the reviewer and bot own them.
+ */
 export function updatedRecord(record: GitRecord, commit: string, tag: string | undefined): GitRecord {
   const artifact = { ...record.artifact, commit };
   if (tag) artifact.tag = tag;
   else delete artifact.tag;
-  return { ...record, artifact };
+  return { ...record, artifact, repository: { ...record.repository, commit } };
 }
 
 export function branchName(id: string, tag: string): string {

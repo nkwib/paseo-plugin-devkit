@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `ppd registry update` writes the new commit to `repository.commit` too, as the registry's own update does. It left the old commit there, and the registry's validator does not check that field for Git plugins.
+
 ### Changed
 
 - Verified on Paseo 0.22.4: the rules and the server context are unchanged from 0.22.3. The full opt-in end-to-end suite passes against the installed 0.22.4 app, and the README and docs demo output is regenerated from it.
