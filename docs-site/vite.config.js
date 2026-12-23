@@ -8,16 +8,13 @@ import { highlight } from './scripts/highlight.js';
 // SvelteKit 3 takes its configuration here; there is no svelte.config.js.
 export default defineConfig({
   plugins: [
+    mdsvex({
+      extensions: ['.svx'],
+      highlight: (code, { lang, inline }) => inline ? null : highlight(code, lang)
+    }),
     sveltekit({
       extensions: ['.svelte', '.svx'],
-      preprocess: [
-        vitePreprocess(),
-        mdsvex({
-          extensions: ['.svx'],
-          smartypants: false,
-          highlight: { highlighter: (code, lang) => highlight(code, lang, { escapeForSvelte: true }) }
-        })
-      ],
+      preprocess: [vitePreprocess()],
       // A link to a missing page or #anchor fails the build.
       prerender: { handleHttpError: 'fail', handleMissingId: 'fail' },
       adapter: adapter({
