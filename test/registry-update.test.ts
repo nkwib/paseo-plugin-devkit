@@ -9,7 +9,7 @@ import { scratch } from "./helpers.ts";
 const record: GitRecord = {
   id: "acme/viewer",
   artifact: { kind: "git", remote: "https://github.com/acme/paseo-viewer.git", commit: "a".repeat(40), tag: "v0.3.0" },
-  repository: { url: "https://github.com/acme/paseo-viewer" },
+  repository: { url: "https://github.com/acme/paseo-viewer", commit: "a".repeat(40) },
   categories: ["extras"],
   submittedAt: "2026-10-16T11:52:38Z",
   publishedAt: "2026-10-16T12:04:40Z",
@@ -23,11 +23,17 @@ describe("record helpers", () => {
     expect(githubSlug("git@github.com:acme/plugins.git")).toBe("acme/plugins");
   });
 
-  it("changes only the pin and keeps dates for the reviewer", () => {
+  it("changes only the pin, in both commits, and keeps dates for the reviewer", () => {
     const next = updatedRecord(record, "b".repeat(40), "v0.4.0");
     expect(next.artifact).toEqual({ ...record.artifact, commit: "b".repeat(40), tag: "v0.4.0" });
+    expect(next.repository).toEqual({ url: record.repository.url, commit: "b".repeat(40) });
     expect(next.reviewedAt).toBe(record.reviewedAt);
     expect(Object.keys(next)).toEqual(Object.keys(record));
+  });
+
+  it("adds the repository commit to a record listed without one", () => {
+    const older = { ...record, repository: { url: record.repository.url } };
+    expect(updatedRecord(older, "b".repeat(40), "v0.4.0").repository).toEqual({ url: record.repository.url, commit: "b".repeat(40) });
   });
 
   it("matches records by remote or id", () => {
@@ -40,7 +46,11 @@ describe("record helpers", () => {
   it("tells plugins of one monorepo apart by pluginPath", () => {
     const record = (id: string, pluginPath?: string): { path: string; record: GitRecord } => ({
       path: `plugins/${id}.json`,
-      record: { id, artifact: { kind: "git", remote: "https://github.com/acme/mono", commit: "c", ...(pluginPath ? { pluginPath } : {}) } },
+      record: {
+        id,
+        artifact: { kind: "git", remote: "https://github.com/acme/mono", commit: "c", ...(pluginPath ? { pluginPath } : {}) },
+        repository: { url: "https://github.com/acme/mono" },
+      },
     });
     const records = [record("acme/root"), record("acme/a", "plugins/a"), record("acme/b", "plugins/b")];
     expect(matchRecord(records, "https://github.com/acme/mono", undefined, "plugins/b")?.record.id).toBe("acme/b");
@@ -111,6 +121,7 @@ describe("registryUpdate against local repos", () => {
     expect(git(fork, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
     const updated = JSON.parse(git(fork, "show", `${plan!.branch}:plugins/acme/viewer.json`));
     expect(updated.artifact).toMatchObject({ commit, tag: "v0.4.0" });
+    expect(updated.repository.commit).toBe(commit);
     expect(updated.reviewedAt).toBe(record.reviewedAt);
     expect(git(fork, "log", "-1", "--format=%s", plan!.branch)).toBe("Update acme/viewer to v0.4.0");
     expect(lines.join("\n")).toMatch(/validator: validated --online --changed --base upstream\/main/);

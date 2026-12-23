@@ -21,5 +21,5 @@ Afterwards verify: the issue has the `submission` label, and the bot opened a re
 ## Updates
 
 - npm releases receive automatic bump PRs.
-- Git releases never do. After the tag is pushed: `ppd registry update <plugin> --registry <fork checkout> --tag vX.Y.Z`. It branches from `upstream/main`, edits only `artifact.commit` and `artifact.tag`, runs `node scripts/validate.ts --online --changed` and prints the push and `gh pr create` commands. `--yes` runs them.
+- Git releases never do. After the tag is pushed: `ppd registry update <plugin> --registry <fork checkout> --tag vX.Y.Z`. It branches from `upstream/main`, edits only `artifact.commit`, `artifact.tag` and `repository.commit`, runs `node scripts/validate.ts --online --changed` and prints the push and `gh pr create` commands. `--yes` runs them.
 - On macOS the validator falsely reports "The plugin directory points outside the repository" when `TMPDIR` is under `/var` (realpath on one side only). `ppd` sets a canonical `TMPDIR`; by hand use `TMPDIR=$(mktemp -d /private/tmp/reg.XXXX)`.
